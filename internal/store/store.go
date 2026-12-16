@@ -70,7 +70,8 @@ func open(ctx context.Context, path string, key []byte) (*Store, error) {
 	if err := sqlitevec.Register(); err != nil {
 		return nil, err
 	}
-	// Create the file first so that only the current user can read it.
+	// Create the file first so that only the current user can read it. On Windows,
+	// the folder's permissions apply instead.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err

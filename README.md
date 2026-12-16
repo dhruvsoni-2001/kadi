@@ -40,7 +40,7 @@ go build -tags sqlite_fts5 -o bin/kadi ./cmd/kadi
 ./bin/kadi version
 ```
 
-This prints `kadi dev`. `version` is the only command so far.
+This prints `kadi dev`. The `key` commands also work; see [Running kadi](docs/running.md#create-your-key).
 
 **Run the tests**
 

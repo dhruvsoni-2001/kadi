@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the intended design. So far the build foundation and the store (module 1) exist.
+This describes the intended design. So far the build foundation, the store (module 1) and security (module 2) exist. Redaction is not connected to the store until module 3 reads files.
 
 ## Principles
 1. **Deterministic first.** Never use a language model for structure that a parser can extract.
@@ -53,8 +53,8 @@ Built in this order. Redaction comes before ingestion because files must be reda
 | Order | Package | Purpose | Done when |
 |---|---|---|---|
 | 1 | `internal/store` | Encrypted storage, search and graph queries | The file can't be read without its key; changed audit entries are detected |
-| 2 | `internal/security` | Redaction and the outbound connection block | Fake secrets never reach storage; outbound calls are blocked by default |
-| 3 | `internal/ingest` | File watching, ignore rules and change detection | Changing one file indexes only that file; deleting it leaves nothing behind |
+| 2 | `internal/security` | Keys, redaction and the outbound connection block | Fake secrets are removed from text; outbound calls are blocked by default |
+| 3 | `internal/ingest` | File watching, ignore rules and change detection | Changing one file indexes only that file; deleting it leaves nothing behind; fake secrets never reach storage |
 | 4 | `internal/parser/code` | Symbols and links between files | Calls and imports resolve across files without a model |
 | 5 | `internal/query`, `internal/mcp` | Agent queries within a token limit | An MCP client gets search and impact answers that never exceed the limit |
 
