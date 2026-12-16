@@ -20,4 +20,4 @@ A local-first knowledge graph engine, written in Go. Kadi will index source code
 Use GitHub Issues for bugs and ideas, but not for security problems.
 
 ## Licence
-Not chosen yet. Until a `LICENSE` file is added, no permission to reuse the code is granted.
+[Apache License 2.0](LICENSE). Unless you say otherwise, contributions you submit are under the same licence.

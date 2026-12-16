@@ -21,6 +21,7 @@ node_modules/
 
 # Private working files: never commit
 CLAUDE.local.md
+AGENTS.local.md
 .claude/
 diary.md
 notes.md

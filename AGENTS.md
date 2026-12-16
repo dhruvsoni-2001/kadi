@@ -1,6 +1,8 @@
 # Rules for contributors and AI agents
 
-Read [docs/architecture.md](docs/architecture.md) before writing code.
+Read [docs/architecture.md](docs/architecture.md) before writing code. If `AGENTS.local.md` exists, read it too.
+
+This file is the only place for shared rules. `CLAUDE.md` and `GEMINI.md` just import it, so never add rules there.
 
 ## How to work
 - **One module per session.** Work on a single module from the architecture document. Finish it, with its tests passing, before starting the next.
@@ -15,6 +17,10 @@ Read [docs/architecture.md](docs/architecture.md) before writing code.
 - Keep packages under `internal/` unless outside code must import them.
 - Users must not need Docker, Python, Node, Electron or a database server.
 - Explain each new dependency in the pull request: why it is needed, its licence, and whether it needs cgo.
+
+## Code from other projects
+- Copy code only from projects under MIT, BSD, ISC or Apache-2.0. Keep their copyright and licence notices, and record the source in `THIRD_PARTY_NOTICES.md`.
+- Never copy, translate or have an AI rewrite code that is non-commercial, source-available, GPL, AGPL or unlicensed.
 
 ## Security rules
 - Use parameters for every SQL value. Never build SQL from input.
