@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the intended design. None of it is built yet.
+This describes the intended design. So far only the build foundation exists: tests prove that the native libraries work together.
 
 ## Principles
 1. **Deterministic first.** Never use a language model for structure that a parser can extract.
@@ -32,7 +32,7 @@ Redaction of secrets and personal data
 |---|---|
 | Storage | SQLite with SQLCipher encryption |
 | Search | SQLite FTS5 for keywords and sqlite-vec for meaning, with the rankings combined |
-| Code parsing | Tree-sitter: TypeScript, JavaScript, Go, Python and SQL first |
+| Code parsing | Tree-sitter: TypeScript, JavaScript, Go and Python first. SQL follows once a parser is chosen |
 | Documents | PDF text extraction and Goldmark for Markdown |
 | Local model | Any OpenAI-compatible endpoint, such as llama.cpp or LM Studio |
 | Agent access | Model Context Protocol over stdio or HTTP |

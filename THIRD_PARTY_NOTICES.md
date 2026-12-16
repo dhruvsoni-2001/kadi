@@ -1,0 +1,20 @@
+# Third-party notices
+
+## Copied into this repository
+
+| Files | Project | Version | Licence |
+|---|---|---|---|
+| `internal/store/sqlitevec/sqlite-vec.c`, `sqlite-vec.h` | [sqlite-vec](https://github.com/asg017/sqlite-vec) | 0.1.9 | MIT or Apache-2.0; [MIT text](internal/store/sqlitevec/LICENSE) |
+| `internal/store/sqlitevec/sqlite3.h` | [SQLite](https://sqlite.org), as built by [SQLCipher](https://github.com/sqlcipher/sqlcipher) 4.15.0 | 3.53.0 | Public domain; SQLCipher changes are BSD-3-Clause, copyright ZETETIC LLC |
+
+The files are unchanged apart from line endings. When the database driver is updated, replace `sqlite3.h` with the driver's copy.
+
+## Linked as Go modules
+
+| Project | Licence |
+|---|---|
+| [WissCore/go-sqlcipher](https://github.com/WissCore/go-sqlcipher), including SQLCipher, SQLite, LibTomCrypt and go-sqlite3 | BSD-3-Clause, public domain and MIT |
+| [go-tree-sitter](https://github.com/tree-sitter/go-tree-sitter) and the Go, JavaScript, Python and TypeScript grammars | MIT |
+| [go-pointer](https://github.com/mattn/go-pointer) | MIT |
+
+Release packages must include the full licence text of each linked module.
