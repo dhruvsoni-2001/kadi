@@ -94,15 +94,18 @@ func TestGraphCommands(t *testing.T) {
 		want []string // in this order
 	}{
 		{[]string{"flow", "-C", folder, "login"}, 1, []string{"not indexed yet; run: kadi index"}},
-		{[]string{"index", folder}, 0, []string{"files      3 (2 code, 0 skipped)", "functions  3", "calls      4 (3 lead"}},
+		{[]string{"index", folder}, 0, []string{"files      3 (2 code, 1 documents, 0 skipped)", "3 functions, 6 nodes", "calls      4 (3 lead"}},
 		{[]string{"flow", "-C", sub, "main.py"}, 0, []string{
 			"main.py", "1  login  main.py:3", "1.1  find_user  users.py:1", "1.2  greet  main.py:7  (if: user)", "1 calls to libraries"}},
 		{[]string{"flow", "-C", sub, "-all", "greet"}, 0, []string{"1  print  outside this folder"}},
 		{[]string{"callers", "-C", sub, "find_user"}, 0, []string{"1  login", "2  main.py"}},
+		{[]string{"show", "-C", sub, "greet"}, 0, []string{"Called by:", "login  line 3", "def greet(user): print(user)"}},
+		{[]string{"overview", "-C", sub}, 0, []string{"python 2", "function 3"}},
+		{[]string{"audit", "-C", sub}, 0, []string{"0 requests by agents"}},
 		{[]string{"order", "-C", sub, "main.py"}, 0, []string{"1  users.py", "2  main.py"}},
-		{[]string{"entries", "-C", sub}, 0, []string{"main   main.py"}},
+		{[]string{"entries", "-C", sub}, 0, []string{"main  main.py"}},
 		{[]string{"search", "-C", sub, "person"}, 0, []string{"find_user", "Looks up one person."}},
-		{[]string{"flow", "-C", sub, "nothing"}, 1, []string{"try: kadi search nothing"}},
+		{[]string{"flow", "-C", sub, "nothing"}, 1, []string{"search for it first"}},
 		{[]string{"flow", "-C", sub}, 2, []string{"usage:"}},
 	} {
 		code, stdout, stderr := runCommand(tt.args...)

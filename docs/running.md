@@ -7,12 +7,13 @@ Set up Git, Go and a C compiler first, as the [README](../README.md#run-it-from-
 | Part | State |
 |---|---|
 | `kadi key`: create, back up and restore the key | Works |
-| `kadi index`: read a folder of Go, JavaScript, TypeScript or Python code | Works. Other files are only listed |
-| `kadi search`, `flow`, `callers`, `order`, `entries` | Work |
+| `kadi index`: read a folder of Go, JavaScript, TypeScript or Python code, and Markdown | Works. Other files are only listed |
+| `kadi overview`, `search`, `show`, `flow`, `callers`, `order`, `entries` | Work |
+| `kadi serve`: answer AI agents, and `kadi audit`: show what they asked | Work |
 | Removing secrets and personal data before anything is stored | Works |
 | Search by meaning | The store supports it, but nothing creates the vectors yet |
 | Blocking outbound connections (`internal/security/netguard`) | Works as a Go package |
-| Agent access, web view, reading documents | Not built yet |
+| Web view, PDFs, tickets | Not built yet |
 
 ## Quick start
 Build kadi as the README describes, create your key once, then index a folder. On Linux, use `./bin/kadi` instead of `.\bin\kadi.exe`.
@@ -32,7 +33,9 @@ Then ask about it, using the full path to `kadi.exe` or after adding its folder 
 | What does this function run, in order? | `kadi flow main` |
 | What could break if I change it? | `kadi callers Store.Open` |
 | Which files load before this one? | `kadi order src/index.ts` |
-| Where is the code about something? | `kadi search user login` |
+| Where is the code or document about something? | `kadi search user login` |
+| What is this, and what is it linked to? | `kadi show Store.Open` |
+| What is in this folder? | `kadi overview` |
 
 `flow` prints something like this:
 
@@ -51,6 +54,44 @@ Run `kadi index` again after the code changes. It reads every file again, but on
 - The database is in `%LocalAppData%\kadi` on Windows and `~/.cache/kadi` on Linux. It can always be built again from the code.
 
 **What it can't know.** Kadi reads the code without running it. It can't follow calls that are only decided while the program runs, such as a call through a Go interface or a function chosen by name. It marks guesses as "a guess". In a Git repository it skips what Git ignores, and it always skips files over 1 MB.
+
+## Connect an AI agent
+`kadi serve` answers agents through the Model Context Protocol (MCP), which Claude Code, Gemini CLI, Codex, Cursor and many others support. The agent starts it by itself; you only tell it the command. It works with your own account in that tool, and kadi itself sends nothing to the internet.
+
+Use the full path to `kadi` and to your code.
+
+**Claude Code**
+
+```sh
+claude mcp add kadi -- /path/to/kadi serve -C /path/to/code
+```
+
+**Tools that use a JSON file**, such as `.mcp.json` in a project for Claude Code, `.gemini/settings.json` for Gemini CLI or `.cursor/mcp.json` for Cursor:
+
+```json
+{
+  "mcpServers": {
+    "kadi": { "command": "/path/to/kadi", "args": ["serve", "-C", "/path/to/code"] }
+  }
+}
+```
+
+In JSON on Windows, write paths with `/` or `\\`. For several folders, add one entry for each.
+
+| Tool | What the agent can ask |
+|---|---|
+| `overview` | What is in the folder, and where does it start? |
+| `search` | Where is something? |
+| `read` | The text of one thing, with what it calls and what calls it |
+| `flow` | What does this run, in order? |
+| `impact` | What could break if this changes? |
+
+- **Always current.** Kadi looks for changed files before each answer, so you don't need to run `kadi index`.
+- **Token limit.** Answers stop at about 2,000 tokens unless the agent asks for another limit, up to 10,000. Kadi gives less detail, or says how to continue. It counts three bytes as one token, which is usually a little more than the real number.
+- **Read only.** Agents can't change files or the graph.
+- **Logged.** Each request is stored in the encrypted database. See the latest with `kadi audit`, which also checks that the log was not changed.
+- **Secrets** are removed before the agent sees any text, with the limits described under [What redaction covers](#what-redaction-covers).
+- **Files can contain instructions meant for agents.** Kadi removes characters that people can't see and tells the agent to treat file text as data. That lowers the risk but does not remove it, so keep your agent's own permission checks on.
 
 ## See the store in action
 This stores a small login route, then prints its calls in the order they run:

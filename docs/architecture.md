@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the intended design. So far modules 1 and 2 exist, and the main parts of 3 and 4. File watching, and module 5, are not built. Commands in `cmd/kadi` use the store directly until module 5 exists.
+This describes the intended design. So far modules 1, 2 and 5 exist, and the main parts of 3 and 4. Instead of watching files all the time, kadi checks for changes before it answers an agent. Markdown documents are read by `internal/parser/doc`.
 
 ## Principles
 1. **Deterministic first.** Never use a language model for structure that a parser can extract.
@@ -35,7 +35,7 @@ Redaction of secrets and personal data
 | Code parsing | Tree-sitter: TypeScript, JavaScript, Go and Python first. SQL follows once a parser is chosen |
 | Documents | PDF text extraction and Goldmark for Markdown |
 | Local model | Any OpenAI-compatible endpoint, such as llama.cpp or LM Studio |
-| Agent access | Model Context Protocol over stdio or HTTP |
+| Agent access | Model Context Protocol over stdio, with the official Go library. HTTP may follow |
 | Web view | React, Sigma.js and Graphology, embedded in the binary |
 
 ## Data model

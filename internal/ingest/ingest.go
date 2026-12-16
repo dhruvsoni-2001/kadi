@@ -1,5 +1,5 @@
 // Package ingest reads a folder, removes secrets from its files, and stores the
-// graph of its code.
+// graph of its code and documents.
 package ingest
 
 import (
@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dhruvsoni-2001/kadi/internal/parser/code"
+	"github.com/dhruvsoni-2001/kadi/internal/parser/doc"
 	"github.com/dhruvsoni-2001/kadi/internal/security/redact"
 	"github.com/dhruvsoni-2001/kadi/internal/store"
 )
@@ -40,11 +41,13 @@ var skippedFolders = []string{"node_modules", "vendor", "dist", "build", "target
 type Result struct {
 	Files     int // files found
 	Parsed    int // of which code that kadi understands
+	Documents int
 	Skipped   int // too large, not text, or not readable
 	Written   int // new or changed
 	Deleted   int
 	Redacted  int // values removed
 	Functions int
+	Nodes     int
 	Calls     int
 	Linked    int // calls whose target is in this folder
 }
@@ -65,13 +68,14 @@ func run(ctx context.Context, s *store.Store, root, repo string) (Result, error)
 	if err != nil {
 		return Result{}, err
 	}
-	files, err := readAll(ctx, root, names)
+	files, err := readAll(ctx, root, repo, names)
 	if err != nil {
 		return Result{}, err
 	}
 
 	result := Result{Files: len(names)}
 	var parsed []*code.File
+	var mentions []doc.Mention
 	modules := map[string]string{}
 	for i, f := range files {
 		switch {
@@ -81,6 +85,9 @@ func run(ctx context.Context, s *store.Store, root, repo string) (Result, error)
 		case f.code != nil:
 			result.Parsed++
 			parsed = append(parsed, f.code)
+		case f.document != nil:
+			result.Documents++
+			mentions = append(mentions, f.mentions...)
 		}
 		result.Redacted += f.redacted
 		if f.module != "" {
@@ -89,6 +96,7 @@ func run(ctx context.Context, s *store.Store, root, repo string) (Result, error)
 	}
 	graphs := map[string]store.FileGraph{}
 	inside := map[string]bool{}
+	named := map[string][]string{} // keys by name
 	for _, g := range code.Link(repo, parsed, modules) {
 		graphs[g.File.Path] = g
 		for _, n := range g.Nodes {
@@ -96,8 +104,20 @@ func run(ctx context.Context, s *store.Store, root, repo string) (Result, error)
 			if n.Kind == "function" || n.Kind == "method" {
 				result.Functions++
 			}
+			if n.Kind != "file" {
+				named[n.Name] = append(named[n.Name], n.Key)
+				if n.QualifiedName != n.Name {
+					named[n.QualifiedName] = append(named[n.QualifiedName], n.Key)
+				}
+			}
 		}
 	}
+	for i, f := range files {
+		if f.document != nil {
+			graphs[names[i]] = *f.document
+		}
+	}
+	linkMentions(graphs, mentions, named)
 
 	stored, err := s.FileHashes(ctx, repo)
 	if err != nil {
@@ -113,6 +133,7 @@ func run(ctx context.Context, s *store.Store, root, repo string) (Result, error)
 			g = plainFile(repo, names[i])
 		}
 		g.File.Size = f.size
+		result.Nodes += len(g.Nodes)
 		for _, e := range g.Edges {
 			if e.Relation == store.Calls {
 				result.Calls++
@@ -151,6 +172,29 @@ func run(ctx context.Context, s *store.Store, root, repo string) (Result, error)
 	return result, nil
 }
 
+// linkMentions links documents to the code they name, if only one thing has that
+// name.
+func linkMentions(graphs map[string]store.FileGraph, mentions []doc.Mention, named map[string][]string) {
+	byFile := map[string][]store.Edge{}
+	for _, m := range mentions {
+		if keys := named[m.Name]; len(keys) == 1 {
+			file, _, _ := strings.Cut(m.Source, "#")
+			byFile[file] = append(byFile[file], store.Edge{
+				Source: m.Source, Relation: doc.Mentions, Target: keys[0], Line: m.Line, Certainty: store.Possible, Method: "only thing with this name",
+			})
+		}
+	}
+	for name, g := range graphs {
+		if edges := byFile[g.Nodes[0].Key]; edges != nil {
+			for i := range edges {
+				edges[i].Seq = len(g.Edges) + i + 1
+			}
+			g.Edges = append(g.Edges, edges...)
+			graphs[name] = g
+		}
+	}
+}
+
 // hash covers everything that is stored, so any difference causes a write.
 func hash(g store.FileGraph) (string, error) {
 	g.File.Hash = ""
@@ -175,13 +219,15 @@ func plainFile(repo, name string) store.FileGraph {
 type file struct {
 	size     int64
 	code     *code.File
+	document *store.FileGraph
+	mentions []doc.Mention
 	module   string // from go.mod
 	redacted int
 	skipped  bool
 }
 
 // readAll reads and parses files on all processors.
-func readAll(ctx context.Context, root string, names []string) ([]file, error) {
+func readAll(ctx context.Context, root, repo string, names []string) ([]file, error) {
 	// Opening files through a Root keeps links from leading outside the folder.
 	folder, err := os.OpenRoot(root)
 	if err != nil {
@@ -194,7 +240,7 @@ func readAll(ctx context.Context, root string, names []string) ([]file, error) {
 	for range runtime.GOMAXPROCS(0) {
 		wait.Go(func() {
 			for i := range next {
-				files[i] = read(folder, names[i])
+				files[i] = read(folder, repo, names[i])
 			}
 		})
 	}
@@ -209,7 +255,7 @@ func readAll(ctx context.Context, root string, names []string) ([]file, error) {
 	return files, ctx.Err()
 }
 
-func read(folder *os.Root, name string) file {
+func read(folder *os.Root, repo, name string) file {
 	skipped := file{skipped: true}
 	info, err := folder.Lstat(name)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxFileSize {
@@ -233,11 +279,16 @@ func read(folder *os.Root, name string) file {
 			}
 		}
 	}
-	if code.Language(name) == "" {
+	if code.Language(name) == "" && doc.Language(name) == "" {
 		return result // nothing from its text is stored
 	}
 	text, findings := redact.Text(name, string(data), redact.Options{})
 	result.redacted = len(findings)
+	if doc.Language(name) != "" {
+		g, mentions := doc.Parse(repo, name, text, func(name string) string { return code.FileKey(repo, name) })
+		result.document, result.mentions = &g, mentions
+		return result
+	}
 	if result.code, err = code.Parse(name, text); err != nil {
 		return skipped
 	}

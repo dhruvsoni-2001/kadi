@@ -17,11 +17,16 @@ var version = "dev"
 
 const usage = `usage:
   kadi index [folder]      read a folder of code, or read it again after changes
-  kadi search <words>      find functions, types and files
+  kadi serve               answer an AI agent (MCP on standard input and output)
+
+  kadi overview            describe the folder
+  kadi search <words>      find functions, types, files and document sections
+  kadi show <name>         show one of them, with what it is linked to
   kadi flow <name>         show what a function runs, in order
   kadi callers <name>      show what could break if a function changes
   kadi order <file>        show which files load before a file
   kadi entries             list where the code can start
+  kadi audit               show what agents asked
 
   Add -C <folder> after a command to use another folder than the current one,
   and -all to show what flow and entries hide.
@@ -41,7 +46,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	err := command(ctx, args, stdout)
+	err := command(ctx, args, stdout, stderr)
 	if errors.Is(err, errUsage) {
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -53,9 +58,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func command(ctx context.Context, args []string, stdout io.Writer) error {
+func command(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) > 0 && args[0] != "key" && args[0] != "version" {
-		return graphCommand(ctx, args, stdout)
+		return graphCommand(ctx, args, stdout, stderr)
 	}
 	var name, file string
 	switch {

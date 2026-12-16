@@ -33,7 +33,7 @@ This file is the only place for shared rules. `CLAUDE.md` and `GEMINI.md` just i
 - Listen on `127.0.0.1` by default. Block outbound connections unless the user has allowed them. Use `netguard.NewClient` for every HTTP request; a test fails if other code imports `net` or `net/http`.
 - Check that file paths stay inside the workspace, including through symlinks.
 - Never log secrets, keys or file contents. Use obviously fake secrets in tests.
-- Give every MCP tool a hard token limit.
+- Give every MCP tool a hard token limit, make it read-only, and write each request to the audit log.
 
 ## This repository is public
 - Record notable changes in [CHANGELOG.md](CHANGELOG.md). Use GitHub Issues for bugs and planned work.

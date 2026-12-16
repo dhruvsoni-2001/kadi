@@ -5,6 +5,9 @@ Notable changes to kadi, newest first.
 ## Unreleased
 
 ### Added
+- `kadi serve` answers AI agents through the Model Context Protocol, with five read-only tools, a token limit on every answer and a log of each request. `kadi audit` shows and checks the log.
+- Markdown documents are indexed by section and linked to the files and code they mention.
+- `kadi show` and `kadi overview`.
 - `kadi index` reads Go, JavaScript, TypeScript and Python code, with secrets removed first. `search`, `flow`, `callers`, `order` and `entries` answer questions about it.
 - `kadi key create`, `key backup` and `key restore`. The key is kept in the system's password store.
 - Redaction of secrets and personal data, and an HTTP client that blocks outbound connections unless they are allowed. Both are Go packages that later modules will use.
