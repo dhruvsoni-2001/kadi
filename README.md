@@ -58,6 +58,7 @@ The first run compiles the database and parsers, so it can take several minutes.
 | `build constraints exclude all Go files` | Go found no C compiler. Install one and open a new terminal. If it still fails, set the environment variable `CGO_ENABLED` to `1` |
 
 ## Learn more
+- [Running kadi](docs/running.md): what works today, examples, tests and speed checks
 - [Architecture](docs/architecture.md): how the parts fit together
 - [Changelog](CHANGELOG.md): what has changed
 - [Security policy](SECURITY.md): how to report a vulnerability

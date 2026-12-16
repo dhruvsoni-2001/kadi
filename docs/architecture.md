@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the intended design. So far only the build foundation exists: tests prove that the native libraries work together.
+This describes the intended design. So far the build foundation and the store (module 1) exist.
 
 ## Principles
 1. **Deterministic first.** Never use a language model for structure that a parser can extract.
@@ -42,6 +42,8 @@ Redaction of secrets and personal data
 - **Files** are tracked by content hash, so only changed files are indexed again.
 - **Nodes** are things: functions, routes, tables, document sections, people, tickets.
 - **Edges** are relationships, such as `CALLS`, `IMPORTS` or `MENTIONS`. Each records where it came from and how certain it is.
+- **Calls** are stored once for each place they are written, with their position, condition and timing. This is how kadi can show what runs first. Reading code can't always tell what will run, so each link is marked certain, possible or observed.
+- **Links between files** use a node's permanent key. They survive when one of the files is indexed again, and show as unresolved if the target is missing.
 - **Audit entries** record agent requests. Each includes the previous entry's hash, so changes can be detected.
 
 ## First modules
