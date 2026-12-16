@@ -11,6 +11,52 @@ A local-first knowledge graph engine, written in Go. Kadi will index source code
 - **Useful to AI agents.** A Model Context Protocol (MCP) server answers questions within a fixed token limit.
 - **Modest hardware.** The target is a laptop with 4 GB of video memory, without Docker or Python.
 
+## Run it from source
+
+**You need**
+- [Git](https://git-scm.com/downloads).
+- [Go](https://go.dev/dl/), at least the version in [go.mod](go.mod). Go 1.21 and later download the right version by themselves.
+- A C compiler, because the database and parsers are written in C:
+  - **Windows:** `winget install BrechtSanders.WinLibs.POSIX.UCRT`, then open a new terminal
+  - **Debian or Ubuntu:** `sudo apt install build-essential`
+
+macOS is not tested yet.
+
+**Build and run on Windows**
+
+```powershell
+git clone https://github.com/dhruvsoni-2001/kadi.git
+cd kadi
+go build -tags sqlite_fts5 -o bin/kadi.exe ./cmd/kadi
+.\bin\kadi.exe version
+```
+
+**Build and run on Linux**
+
+```sh
+git clone https://github.com/dhruvsoni-2001/kadi.git
+cd kadi
+go build -tags sqlite_fts5 -o bin/kadi ./cmd/kadi
+./bin/kadi version
+```
+
+This prints `kadi dev`. `version` is the only command so far.
+
+**Run the tests**
+
+```sh
+go test -tags sqlite_fts5 ./...
+```
+
+The first run compiles the database and parsers, so it can take several minutes. Later runs take seconds. Lines such as `hmac check failed` are expected: the tests open a database with the wrong key on purpose.
+
+**If something fails**
+
+| Message | Fix |
+|---|---|
+| `undefined: build_with_tags_sqlite_fts5` | Add `-tags sqlite_fts5` to the command |
+| `build constraints exclude all Go files` | Go found no C compiler. Install one and open a new terminal. If it still fails, set the environment variable `CGO_ENABLED` to `1` |
+
 ## Learn more
 - [Architecture](docs/architecture.md): how the parts fit together
 - [Changelog](CHANGELOG.md): what has changed
