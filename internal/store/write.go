@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
@@ -82,7 +81,7 @@ func insertGraph(ctx context.Context, tx *sql.Tx, nodes, edges *sql.Stmt, g File
 			return fmt.Errorf("node %q has no key", n.Name)
 		}
 		res, err := nodes.ExecContext(ctx, fileID, n.Key, n.Kind, n.Name, n.QualifiedName, n.Signature, n.Doc,
-			n.StartLine, n.EndLine, n.Entry, splitWords(n.Name))
+			n.StartLine, n.EndLine, n.Entry, SplitWords(n.Name))
 		if err != nil {
 			return fmt.Errorf("node %q: %w", n.Key, err)
 		}
@@ -203,7 +202,7 @@ func (s *Store) SetVectors(ctx context.Context, model string, vectors map[string
 			if _, err := tx.ExecContext(ctx, `DELETE FROM node_vectors WHERE rowid = ?`, id); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO node_vectors (rowid, embedding) VALUES (?, ?)`, id, encodeVector(v)); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO node_vectors (rowid, embedding) VALUES (?, vec_int8(?))`, id, encodeVector(v)); err != nil {
 				return err
 			}
 		}
@@ -215,13 +214,40 @@ func (s *Store) SetVectors(ctx context.Context, model string, vectors map[string
 	return nil
 }
 
+// UseModel prepares the database for vectors from model. Vectors from another
+// model are removed, because the two can't be compared.
+func (s *Store) UseModel(ctx context.Context, model string, size int) error {
+	err := s.update(ctx, func(tx *sql.Tx) error {
+		var stored string
+		err := tx.QueryRowContext(ctx, `SELECT name FROM vector_model`).Scan(&stored)
+		if err == nil && stored == model {
+			return nil
+		}
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		for _, statement := range []string{
+			`DROP TRIGGER IF EXISTS nodes_vectors_delete`, `DROP TABLE IF EXISTS node_vectors`, `DELETE FROM vector_model`,
+		} {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
+				return err
+			}
+		}
+		return createVectorTable(ctx, tx, model, size)
+	})
+	if err != nil {
+		return fmt.Errorf("use model %q: %w", model, err)
+	}
+	return nil
+}
+
 func createVectorTable(ctx context.Context, tx *sql.Tx, model string, size int) error {
 	if size == 0 {
 		return errors.New("vectors are empty")
 	}
 	// A column size can't be a parameter. It is an int, so it is safe to format.
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(
-		`CREATE VIRTUAL TABLE node_vectors USING vec0(embedding float[%d] distance_metric=cosine)`, size)); err != nil {
+		`CREATE VIRTUAL TABLE node_vectors USING vec0(embedding int8[%d] distance_metric=cosine)`, size)); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `CREATE TRIGGER nodes_vectors_delete AFTER DELETE ON nodes BEGIN
@@ -232,17 +258,26 @@ func createVectorTable(ctx context.Context, tx *sql.Tx, model string, size int) 
 	return err
 }
 
+// encodeVector stores each number in one byte, which makes vectors four times
+// smaller and faster to read. The largest becomes 127. Comparing by angle
+// ignores the length of a vector, so nothing else needs to be kept.
 func encodeVector(v []float32) []byte {
-	b := make([]byte, 0, 4*len(v))
+	var largest float64
 	for _, x := range v {
-		b = binary.LittleEndian.AppendUint32(b, math.Float32bits(x))
+		largest = max(largest, math.Abs(float64(x)))
+	}
+	b := make([]byte, len(v))
+	if largest > 0 {
+		for i, x := range v {
+			b[i] = byte(int8(math.Round(float64(x) / largest * 127)))
+		}
 	}
 	return b
 }
 
-// splitWords breaks a name such as parseHTTPRequest into "parse HTTP Request",
+// SplitWords breaks a name such as parseHTTPRequest into "parse HTTP Request",
 // so that searching for "request" finds it.
-func splitWords(name string) string {
+func SplitWords(name string) string {
 	var b strings.Builder
 	r := []rune(name)
 	for i, c := range r {

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dhruvsoni-2001/kadi/internal/embed"
 	"github.com/dhruvsoni-2001/kadi/internal/store"
 )
 
@@ -20,6 +21,7 @@ const checkAgain = 200 * time.Millisecond
 // Keeper keeps a graph up to date with its folder.
 type Keeper struct {
 	store  *store.Store
+	model  *embed.Model
 	folder string
 	repo   string
 	report func(error)
@@ -30,9 +32,10 @@ type Keeper struct {
 	seen    string // the state of the folder at the last successful update
 }
 
-// NewKeeper returns a Keeper. Problems that don't stop it go to report.
-func NewKeeper(s *store.Store, folder, repo string, report func(error)) *Keeper {
-	return &Keeper{store: s, folder: folder, repo: repo, report: report}
+// NewKeeper returns a Keeper. The model can be nil. Problems that don't stop the
+// Keeper go to report.
+func NewKeeper(s *store.Store, model *embed.Model, folder, repo string, report func(error)) *Keeper {
+	return &Keeper{store: s, model: model, folder: folder, repo: repo, report: report}
 }
 
 // Update indexes the folder if it changed. It waits for that up to wait, and
@@ -73,7 +76,7 @@ func (k *Keeper) Wait() {
 func (k *Keeper) update(ctx context.Context, done chan struct{}) {
 	state, err := fingerprint(ctx, k.folder)
 	if err == nil && state != k.seen {
-		_, err = Run(ctx, k.store, k.folder, k.repo)
+		_, err = Run(ctx, k.store, k.model, k.folder, k.repo)
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()

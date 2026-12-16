@@ -22,6 +22,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/dhruvsoni-2001/kadi/internal/embed"
 	"github.com/dhruvsoni-2001/kadi/internal/parser/code"
 	"github.com/dhruvsoni-2001/kadi/internal/parser/doc"
 	"github.com/dhruvsoni-2001/kadi/internal/security/redact"
@@ -50,13 +51,18 @@ type Result struct {
 	Nodes     int
 	Calls     int
 	Linked    int // calls whose target is in this folder
+	Vectors   int // made for new or changed nodes
 }
 
 // Run stores the graph of everything in the folder root under the name repo.
 // Every file is read each time, because a change in one file can change what a
-// call in another refers to. Only files whose graph changed are written.
-func Run(ctx context.Context, s *store.Store, root, repo string) (Result, error) {
+// call in another refers to. Only files whose graph changed are written. With a
+// model, what is new or changed also gets a vector for search by meaning.
+func Run(ctx context.Context, s *store.Store, model *embed.Model, root, repo string) (Result, error) {
 	r, err := run(ctx, s, root, repo)
+	if err == nil && model != nil {
+		r.Vectors, err = addVectors(ctx, s, model)
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("index %s: %w", root, err)
 	}

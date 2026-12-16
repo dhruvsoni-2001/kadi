@@ -42,7 +42,12 @@ func graphCommand(ctx context.Context, args []string, stdout, stderr io.Writer) 
 
 	words := strings.Join(rest, " ")
 	about := map[string]func(*query.Engine) (query.Answer, error){
-		"search":  func(e *query.Engine) (query.Answer, error) { return e.Search(ctx, words, nil, 0, terminalTokens) },
+		"search": func(e *query.Engine) (_ query.Answer, err error) {
+			if e.Model, err = loadModel(); err != nil {
+				return query.Answer{}, err
+			}
+			return e.Search(ctx, words, nil, 0, terminalTokens)
+		},
 		"show":    func(e *query.Engine) (query.Answer, error) { return e.Read(ctx, words, 0, terminalTokens) },
 		"flow":    func(e *query.Engine) (query.Answer, error) { return e.Flow(ctx, words, 0, *all, terminalTokens) },
 		"callers": func(e *query.Engine) (query.Answer, error) { return e.Impact(ctx, words, terminalTokens) },
@@ -148,14 +153,22 @@ func openNearest(ctx context.Context, folder string) (*query.Engine, error) {
 }
 
 func index(ctx context.Context, folder string, stdout io.Writer) error {
+	model, err := loadModel()
+	if err != nil {
+		return err
+	}
 	e, err := open(ctx, folder)
 	if err != nil {
 		return err
 	}
 	start := time.Now()
-	r, err := ingest.Run(ctx, e.Store, e.Folder, filepath.Base(e.Folder))
+	r, err := ingest.Run(ctx, e.Store, model, e.Folder, filepath.Base(e.Folder))
 	if err := errors.Join(err, e.Store.Close()); err != nil {
 		return err
+	}
+	meaning := "off; to turn it on, run: kadi model install"
+	if model != nil {
+		meaning = fmt.Sprintf("%d vectors made", r.Vectors)
 	}
 	_, err = fmt.Fprintf(stdout, `Indexed %s in %.1f seconds.
   files      %d (%d code, %d documents, %d skipped)
@@ -163,21 +176,27 @@ func index(ctx context.Context, folder string, stdout io.Writer) error {
   calls      %d (%d lead to code in this folder)
   changes    %d files written, %d removed
   redacted   %d secrets and personal details
+  meaning    %s
 `, e.Folder, time.Since(start).Seconds(), r.Files, r.Parsed, r.Documents, r.Skipped, r.Functions, r.Nodes,
-		r.Calls, r.Linked, r.Written, r.Deleted, r.Redacted)
+		r.Calls, r.Linked, r.Written, r.Deleted, r.Redacted, meaning)
 	return err
 }
 
 // serve answers one agent on standard input and output. Nothing else may be
 // written there, so messages go to stderr.
 func serve(ctx context.Context, folder string, stderr io.Writer) error {
+	model, err := loadModel()
+	if err != nil {
+		return err
+	}
 	e, err := open(ctx, folder)
 	if err != nil {
 		return err
 	}
+	e.Model = model
 	// Updates must end before the store closes.
 	ctx, stop := context.WithCancel(ctx)
-	keeper := ingest.NewKeeper(e.Store, e.Folder, filepath.Base(e.Folder), func(err error) {
+	keeper := ingest.NewKeeper(e.Store, model, e.Folder, filepath.Base(e.Folder), func(err error) {
 		fmt.Fprintln(stderr, "kadi:", err)
 	})
 	fmt.Fprintln(stderr, "kadi: serving", e.Folder)

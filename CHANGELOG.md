@@ -5,6 +5,8 @@ Notable changes to kadi, newest first.
 ## Unreleased
 
 ### Added
+- Search by meaning, with a small model that runs inside kadi. `kadi model install` downloads it, and `kadi model add` takes it from a folder. Without a model, search matches words as before.
+- Search ignores filler words such as "the" and "how", and is faster when limited to some kinds.
 - `kadi serve` answers AI agents through the Model Context Protocol, with five read-only tools, a token limit on every answer and a log of each request. `kadi audit` shows and checks the log.
 - Markdown documents are indexed by section and linked to the files and code they mention.
 - `kadi show` and `kadi overview`.

@@ -85,7 +85,7 @@ func New(ctx context.Context, version string, engine *query.Engine, keeper *inge
 		func(ctx context.Context, in overviewInput) (query.Answer, error) {
 			return engine.Overview(ctx, in.tokens())
 		})
-	add(s, "search", "Find functions, types, files and document sections by words. Matches names, comments and document text, best match first.",
+	add(s, "search", "Find functions, types, files and document sections by words, and by meaning if the user installed a model. Matches names, comments and document text, best match first.",
 		func(ctx context.Context, in searchInput) (query.Answer, error) {
 			return engine.Search(ctx, in.Query, in.Kinds, in.Limit, in.tokens())
 		})

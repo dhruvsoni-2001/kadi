@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/dhruvsoni-2001/kadi/internal/embed"
 	"github.com/dhruvsoni-2001/kadi/internal/parser/doc"
 	"github.com/dhruvsoni-2001/kadi/internal/security/redact"
 	"github.com/dhruvsoni-2001/kadi/internal/store"
@@ -29,7 +30,8 @@ const (
 // Engine answers questions about one folder.
 type Engine struct {
 	Store  *store.Store
-	Folder string // where the source files are
+	Folder string       // where the source files are
+	Model  *embed.Model // nil means searching by words only
 }
 
 // Answer is a finished answer.
@@ -43,9 +45,13 @@ type Answer struct {
 // counting three makes it unlikely that the real number is higher.
 func Tokens(s string) int { return (len(s) + 2) / 3 }
 
-// Search finds nodes by words.
+// Search finds nodes by words and, with a model, by meaning.
 func (e *Engine) Search(ctx context.Context, text string, kinds []string, limit, maxTokens int) (Answer, error) {
-	results, err := e.Store.Search(ctx, store.Query{Text: text, Kinds: kinds, Limit: limit})
+	q := store.Query{Text: text, Kinds: kinds, Limit: limit}
+	if e.Model != nil {
+		q.Vector, q.Model = e.Model.Encode(text), e.Model.Name()
+	}
+	results, err := e.Store.Search(ctx, q)
 	if err != nil {
 		return Answer{}, err
 	}

@@ -33,7 +33,7 @@ func newStore(t *testing.T) *store.Store {
 
 func index(t *testing.T, s *store.Store, root string) Result {
 	t.Helper()
-	r, err := Run(t.Context(), s, root, "r")
+	r, err := Run(t.Context(), s, nil, root, "r")
 	if err != nil {
 		t.Fatal(err)
 	}

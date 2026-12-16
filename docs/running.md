@@ -11,7 +11,7 @@ Set up Git, Go and a C compiler first, as the [README](../README.md#run-it-from-
 | `kadi overview`, `search`, `show`, `flow`, `callers`, `order`, `entries` | Work |
 | `kadi serve`: answer AI agents, and `kadi audit`: show what they asked | Work |
 | Removing secrets and personal data before anything is stored | Works |
-| Search by meaning | The store supports it, but nothing creates the vectors yet |
+| Search by meaning | Optional. Turn it on with `kadi model install` |
 | Blocking outbound connections (`internal/security/netguard`) | Works as a Go package |
 | Web view, PDFs, tickets | Not built yet |
 
@@ -54,6 +54,22 @@ Run `kadi index` again after the code changes. It reads every file again, but on
 - The database is in `%LocalAppData%\kadi` on Windows and `~/.cache/kadi` on Linux. It can always be built again from the code.
 
 **What it can't know.** Kadi reads the code without running it. It can't follow calls that are only decided while the program runs, such as a call through a Go interface or a function chosen by name. It marks guesses as "a guess". In a Git repository it skips what Git ignores, and it always skips files over 1 MB.
+
+## Search by meaning
+Without a model, `search` matches words: "login" finds `login`, but not `verifyPassword`. A small model adds matches that are close in meaning. The results of both are combined.
+
+```powershell
+.\bin\kadi.exe model install
+.\bin\kadi.exe index C:\path\to\your\code
+```
+
+- `model install` downloads 18 MB once, from Hugging Face: [blink-code-16M-int8](https://huggingface.co/minishlab/blink-code-16M-int8) by Minish, under the MIT licence. It is a fixed version, and kadi refuses a file that isn't exactly the expected one. Nothing is downloaded unless you run this command.
+- The model runs inside kadi on the processor. It needs no graphics card and no other program, and your code is never sent anywhere.
+- Index each folder once after installing, and restart `kadi serve`. Later runs only handle what changed.
+- Without internet, copy `model.safetensors` and `tokenizer.json` to the computer and run `kadi model add <folder>`. This also accepts other models in the Model2Vec format, if they use a BERT WordPiece tokenizer.
+- To turn it off, delete the `model` folder next to the databases.
+
+The model sees names, signatures, comments and document text, not the code inside a function. A function with an unclear name and no comment is still hard to find.
 
 ## Connect an AI agent
 `kadi serve` answers agents through the Model Context Protocol (MCP), which Claude Code, Gemini CLI, Codex, Cursor and many others support. The agent starts it by itself; you only tell it the command. It works with your own account in that tool, and kadi itself sends nothing to the internet.

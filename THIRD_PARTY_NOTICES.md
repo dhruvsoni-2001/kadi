@@ -18,9 +18,15 @@ The files are unchanged apart from line endings. When the database driver is upd
 | [go-pointer](https://github.com/mattn/go-pointer) | MIT |
 | [go-keyring](https://github.com/zalando/go-keyring) and [wincred](https://github.com/danieljoos/wincred) | MIT |
 | [dbus](https://github.com/godbus/dbus) | BSD-2-Clause |
-| [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys), x/oauth2, x/sync and x/time | BSD-3-Clause |
+| [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys), x/oauth2, x/sync, x/text and x/time | BSD-3-Clause |
 | [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) | Apache-2.0, older parts MIT |
 | [jsonschema-go](https://github.com/google/jsonschema-go), [segmentio/encoding](https://github.com/segmentio/encoding) and [segmentio/asm](https://github.com/segmentio/asm) | MIT |
 | [uritemplate](https://github.com/yosida95/uritemplate) | BSD-3-Clause |
+
+## Downloaded only when the user asks
+
+| Project | Licence |
+|---|---|
+| [blink-code-16M-int8](https://huggingface.co/minishlab/blink-code-16M-int8) by Minish, the model for search by meaning | MIT |
 
 Release packages must include the full licence text of each linked module.

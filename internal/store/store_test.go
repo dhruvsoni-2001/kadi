@@ -295,6 +295,8 @@ func TestSearch(t *testing.T) {
 		{"beginning of a word", Query{Text: "logi"}, []string{"user_login"}},
 		{"kind filter", Query{Text: "request login", Kinds: []string{"route"}}, []string{"user_login"}},
 		{"limit", Query{Text: "request", Limit: 1}, []string{"parseHTTPRequest"}},
+		{"fillers are ignored", Query{Text: "How is the logi"}, []string{"user_login"}},
+		{"only a filler", Query{Text: "about"}, []string{"sendEmail"}},
 		{"query syntax is plain text", Query{Text: `" OR name:* NEAR( -`}, none},
 		{"nothing to search for", Query{Text: "  ?! "}, none},
 		{"meaning", Query{Vector: []float32{0, 0.1, 0.9}, Limit: 1}, []string{"user_login"}},
@@ -323,6 +325,48 @@ func TestSetVectorsRejectsMixedModels(t *testing.T) {
 			t.Errorf("a different %s was accepted", name)
 		}
 	}
+}
+
+func TestUseModel(t *testing.T) {
+	s := newStore(t)
+	replace(t, s, file("a.go", []string{"a", "b"}))
+	without := func(want ...string) {
+		t.Helper()
+		nodes, err := s.WithoutVectors(t.Context(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var keys []string
+		for _, n := range nodes {
+			keys = append(keys, n.Key)
+		}
+		wantEqual(t, "nodes without vectors", keys, want)
+	}
+	use := func(model string, size int) {
+		t.Helper()
+		if err := s.UseModel(t.Context(), model, size); err != nil {
+			t.Fatal(err)
+		}
+	}
+	use("m", 2)
+	without("a", "b")
+	if err := s.SetVectors(t.Context(), "m", map[string][]float32{"a": {1, 2}}); err != nil {
+		t.Fatal(err)
+	}
+	use("m", 2) // the same model keeps its vectors
+	without("b")
+
+	results, err := s.Search(t.Context(), Query{Vector: []float32{1, 2}, Model: "other"})
+	if err != nil || len(results) != 0 {
+		t.Errorf("a vector of another model found %v, error %v", results, err)
+	}
+	use("other", 3)
+	without("a", "b")
+	if err := s.SetVectors(t.Context(), "other", map[string][]float32{"a": {1, 2, 3}}); err != nil {
+		t.Fatal(err)
+	}
+	replace(t, s, file("a.go", []string{"a", "b"})) // a changed file needs new vectors
+	without("a", "b")
 }
 
 func TestReachAndPath(t *testing.T) {
@@ -604,7 +648,7 @@ func TestSplitWords(t *testing.T) {
 		"größeÄndern":      "größe Ändern",
 		"":                 "",
 	} {
-		wantEqual(t, name, splitWords(name), want)
+		wantEqual(t, name, SplitWords(name), want)
 	}
 }
 

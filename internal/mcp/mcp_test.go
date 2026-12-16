@@ -44,7 +44,7 @@ func connect(t *testing.T) (root string, s *store.Store, ask func(tool string, a
 	if err != nil {
 		t.Fatal(err)
 	}
-	keeper := ingest.NewKeeper(s, root, "r", func(err error) { t.Error(err) })
+	keeper := ingest.NewKeeper(s, nil, root, "r", func(err error) { t.Error(err) })
 	server := New(t.Context(), "test", &query.Engine{Store: s, Folder: root}, keeper)
 	serverEnd, clientEnd := mcp.NewInMemoryTransports()
 	done := make(chan error, 1)
