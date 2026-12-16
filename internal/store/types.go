@@ -32,7 +32,7 @@ const (
 type File struct {
 	Repo     string
 	Path     string // relative to the repository, with forward slashes
-	Hash     string // of the content, to detect changes
+	Hash     string // to detect changes; the caller decides what it covers
 	Language string
 	Size     int64
 	Level    int // how much detail was extracted, from 0 (file only) to 3

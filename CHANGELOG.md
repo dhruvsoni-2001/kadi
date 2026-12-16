@@ -5,6 +5,7 @@ Notable changes to kadi, newest first.
 ## Unreleased
 
 ### Added
+- `kadi index` reads Go, JavaScript, TypeScript and Python code, with secrets removed first. `search`, `flow`, `callers`, `order` and `entries` answer questions about it.
 - `kadi key create`, `key backup` and `key restore`. The key is kept in the system's password store.
 - Redaction of secrets and personal data, and an HTTP client that blocks outbound connections unless they are allowed. Both are Go packages that later modules will use.
 - Encrypted graph store: keyword and vector search, callers and paths, calls in running order, load order, backups and a tamper-evident audit log. It is a Go package only, with no command yet.

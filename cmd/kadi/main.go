@@ -2,10 +2,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 
 	"github.com/dhruvsoni-2001/kadi/internal/security/keys"
 )
@@ -14,10 +16,20 @@ import (
 var version = "dev"
 
 const usage = `usage:
-  kadi version             show the version
+  kadi index [folder]      read a folder of code, or read it again after changes
+  kadi search <words>      find functions, types and files
+  kadi flow <name>         show what a function runs, in order
+  kadi callers <name>      show what could break if a function changes
+  kadi order <file>        show which files load before a file
+  kadi entries             list where the code can start
+
+  Add -C <folder> after a command to use another folder than the current one,
+  and -all to show what flow and entries hide.
+
   kadi key create          create the key that encrypts your databases
   kadi key backup <file>   save a copy of the key; keep it somewhere safe
   kadi key restore <file>  load the key from a copy
+  kadi version             show the version
 `
 
 var errUsage = errors.New("unknown command")
@@ -27,7 +39,9 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	err := command(args, stdout)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	err := command(ctx, args, stdout)
 	if errors.Is(err, errUsage) {
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -39,7 +53,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func command(args []string, stdout io.Writer) error {
+func command(ctx context.Context, args []string, stdout io.Writer) error {
+	if len(args) > 0 && args[0] != "key" && args[0] != "version" {
+		return graphCommand(ctx, args, stdout)
+	}
 	var name, file string
 	switch {
 	case len(args) == 1:

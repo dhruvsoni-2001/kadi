@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the intended design. So far the build foundation, the store (module 1) and security (module 2) exist. Redaction is not connected to the store until module 3 reads files.
+This describes the intended design. So far modules 1 and 2 exist, and the main parts of 3 and 4. File watching, and module 5, are not built. Commands in `cmd/kadi` use the store directly until module 5 exists.
 
 ## Principles
 1. **Deterministic first.** Never use a language model for structure that a parser can extract.
@@ -39,7 +39,7 @@ Redaction of secrets and personal data
 | Web view | React, Sigma.js and Graphology, embedded in the binary |
 
 ## Data model
-- **Files** are tracked by content hash, so only changed files are indexed again.
+- **Files** are tracked by a hash, which covers the file's nodes and links, so only files with a different result are written again. All code files are read each time, because a change in one can give calls in others a new target.
 - **Nodes** are things: functions, routes, tables, document sections, people, tickets.
 - **Edges** are relationships, such as `CALLS`, `IMPORTS` or `MENTIONS`. Each records where it came from and how certain it is.
 - **Calls** are stored once for each place they are written, with their position, condition and timing. This is how kadi can show what runs first. Reading code can't always tell what will run, so each link is marked certain, possible or observed.

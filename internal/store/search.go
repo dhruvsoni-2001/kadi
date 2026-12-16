@@ -59,10 +59,21 @@ func (s *Store) Node(ctx context.Context, key string) (Node, error) {
 	return n, nil
 }
 
-// EntryPoints returns the nodes where execution can start.
+// Named returns the nodes with exactly this name.
+func (s *Store) Named(ctx context.Context, name string) ([]Node, error) {
+	nodes, err := s.nodes(ctx, `SELECT `+nodeColumns+` FROM nodes n JOIN files f ON f.id = n.file_id
+		WHERE n.name = ? ORDER BY n.key`, name)
+	if err != nil {
+		return nil, fmt.Errorf("nodes named %q: %w", name, err)
+	}
+	return nodes, nil
+}
+
+// EntryPoints returns the nodes where execution can start, in one repository or,
+// if repo is empty, in all of them.
 func (s *Store) EntryPoints(ctx context.Context, repo string) ([]Node, error) {
 	nodes, err := s.nodes(ctx, `SELECT `+nodeColumns+` FROM nodes n JOIN files f ON f.id = n.file_id
-		WHERE n.entry <> '' AND f.repo = ? ORDER BY n.entry, n.key`, repo)
+		WHERE n.entry <> '' AND ?1 IN ('', f.repo) ORDER BY n.entry, n.key`, repo)
 	if err != nil {
 		return nil, fmt.Errorf("entry points: %w", err)
 	}

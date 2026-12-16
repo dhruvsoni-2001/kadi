@@ -25,6 +25,7 @@ CREATE TABLE nodes (
 ) STRICT;
 
 CREATE INDEX nodes_file ON nodes(file_id);
+CREATE INDEX nodes_name ON nodes(name);
 CREATE INDEX nodes_entry ON nodes(entry) WHERE entry <> '';
 
 -- One row for each place a relationship is written, so order is kept.

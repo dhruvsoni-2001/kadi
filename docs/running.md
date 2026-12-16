@@ -6,12 +6,51 @@ Set up Git, Go and a C compiler first, as the [README](../README.md#run-it-from-
 
 | Part | State |
 |---|---|
-| `kadi version` | Works |
-| `kadi key create`, `key backup`, `key restore` | Work |
-| Encrypted store (`internal/store`) | Works as a Go package. It has no command yet |
-| Removing secrets and personal data (`internal/security/redact`) | Works as a Go package. It runs on your files once kadi can read them |
+| `kadi key`: create, back up and restore the key | Works |
+| `kadi index`: read a folder of Go, JavaScript, TypeScript or Python code | Works. Other files are only listed |
+| `kadi search`, `flow`, `callers`, `order`, `entries` | Work |
+| Removing secrets and personal data before anything is stored | Works |
+| Search by meaning | The store supports it, but nothing creates the vectors yet |
 | Blocking outbound connections (`internal/security/netguard`) | Works as a Go package |
-| Reading code, agent access, web view | Not built yet |
+| Agent access, web view, reading documents | Not built yet |
+
+## Quick start
+Build kadi as the README describes, create your key once, then index a folder. On Linux, use `./bin/kadi` instead of `.\bin\kadi.exe`.
+
+```powershell
+.\bin\kadi.exe key create
+.\bin\kadi.exe key backup <file>
+.\bin\kadi.exe index C:\path\to\your\code
+cd C:\path\to\your\code
+```
+
+Then ask about it, using the full path to `kadi.exe` or after adding its folder to your `PATH`:
+
+| Question | Command |
+|---|---|
+| Where can this code start? | `kadi entries` |
+| What does this function run, in order? | `kadi flow main` |
+| What could break if I change it? | `kadi callers Store.Open` |
+| Which files load before this one? | `kadi order src/index.ts` |
+| Where is the code about something? | `kadi search user login` |
+
+`flow` prints something like this:
+
+```text
+main.py  main.py:1
+  1  login  main.py:3
+    1.1  find_user  users.py:1
+    1.2  greet  main.py:7  (if: user)
+```
+
+Run `kadi index` again after the code changes. It reads every file again, but only writes what changed.
+
+- If several things have the same name, kadi lists their full names to choose from.
+- Calls to libraries are hidden. Add `-all` after the command to show them.
+- `-C <folder>` uses another folder than the current one.
+- The database is in `%LocalAppData%\kadi` on Windows and `~/.cache/kadi` on Linux. It can always be built again from the code.
+
+**What it can't know.** Kadi reads the code without running it. It can't follow calls that are only decided while the program runs, such as a call through a Go interface or a function chosen by name. It marks guesses as "a guess". In a Git repository it skips what Git ignores, and it always skips files over 1 MB.
 
 ## See the store in action
 This stores a small login route, then prints its calls in the order they run:
@@ -44,7 +83,7 @@ go run -tags sqlite_fts5 ./cmd/kadi key backup <file>
 - `key restore <file>` loads the key on a new computer. `create`, `backup` and `restore` never replace an existing key or file.
 - On a computer without a password store, such as a Linux server, set the environment variable `KADI_KEY` to the 64-character key instead. It is used before the password store.
 
-No other command uses the key yet.
+Every command that reads or writes a graph needs the key.
 
 ## What redaction covers
 - **Secrets:** private keys, common service tokens, passwords in URLs, and values given to names such as `password`, `secret`, `token` or `api_key`.
