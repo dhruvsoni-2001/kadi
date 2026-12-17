@@ -6,6 +6,10 @@
 |---|---|---|---|
 | `internal/store/sqlitevec/sqlite-vec.c`, `sqlite-vec.h` | [sqlite-vec](https://github.com/asg017/sqlite-vec) | 0.1.9 | MIT or Apache-2.0; [MIT text](internal/store/sqlitevec/LICENSE) |
 | `internal/store/sqlitevec/sqlite3.h` | [SQLite](https://sqlite.org), as built by [SQLCipher](https://github.com/sqlcipher/sqlcipher) 4.15.0 | 3.53.0 | Public domain; SQLCipher changes are BSD-3-Clause, copyright ZETETIC LLC |
+| `internal/web/page/lib/sigma.min.js` | [Sigma.js](https://www.sigmajs.org) | 4.1.2 | MIT; [text](internal/web/page/lib/sigma-LICENSE.txt) |
+| `internal/web/page/lib/graphology.min.js` | [Graphology](https://graphology.github.io) | 0.26.0 | MIT; [text](internal/web/page/lib/graphology-LICENSE.txt) |
+
+The Sigma.js and Graphology files are the ready-made ones in their npm packages. They also contain [events](https://github.com/browserify/events) (MIT, copyright Joyent, Inc. and other Node contributors), and Sigma.js contains graphology-utils (MIT, same authors as Graphology).
 
 The files are unchanged apart from line endings. When the database driver is updated, replace `sqlite3.h` with the driver's copy.
 

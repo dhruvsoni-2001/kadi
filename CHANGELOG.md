@@ -5,8 +5,10 @@ Notable changes to kadi, newest first.
 ## Unreleased
 
 ### Added
+- `kadi view` shows the graph in the browser: open folders and files, read code, search, and play what a function runs step by step.
 - Search by meaning, with a small model that runs inside kadi. `kadi model install` downloads it, and `kadi model add` takes it from a folder. Without a model, search matches words as before.
 - Search ignores filler words such as "the" and "how", and is faster when limited to some kinds.
+- Minified JavaScript (`.min.js`) is listed but not read.
 - `kadi serve` answers AI agents through the Model Context Protocol, with five read-only tools, a token limit on every answer and a log of each request. `kadi audit` shows and checks the log.
 - Markdown documents are indexed by section and linked to the files and code they mention.
 - `kadi show` and `kadi overview`.

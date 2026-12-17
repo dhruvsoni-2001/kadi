@@ -37,7 +37,7 @@ Redaction of secrets and personal data
 | Documents | PDF text extraction and Goldmark for Markdown |
 | Local language model | Any OpenAI-compatible endpoint, such as llama.cpp or LM Studio |
 | Agent access | Model Context Protocol over stdio, with the official Go library. HTTP may follow |
-| Web view | React, Sigma.js and Graphology, embedded in the binary |
+| Web view | Sigma.js and Graphology with plain JavaScript, embedded in the binary. No build step, so no Node |
 
 ## Data model
 - **Files** are tracked by a hash, which covers the file's nodes and links, so only files with a different result are written again. All code files are read each time, because a change in one can give calls in others a new target.

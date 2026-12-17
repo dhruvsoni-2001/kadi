@@ -9,11 +9,12 @@ Set up Git, Go and a C compiler first, as the [README](../README.md#run-it-from-
 | `kadi key`: create, back up and restore the key | Works |
 | `kadi index`: read a folder of Go, JavaScript, TypeScript or Python code, and Markdown | Works. Other files are only listed |
 | `kadi overview`, `search`, `show`, `flow`, `callers`, `order`, `entries` | Work |
+| `kadi view`: explore the graph as a picture in your browser | Works |
 | `kadi serve`: answer AI agents, and `kadi audit`: show what they asked | Work |
 | Removing secrets and personal data before anything is stored | Works |
 | Search by meaning | Optional. Turn it on with `kadi model install` |
 | Blocking outbound connections (`internal/security/netguard`) | Works as a Go package |
-| Web view, PDFs, tickets | Not built yet |
+| PDFs, tickets | Not built yet |
 
 ## Quick start
 Build kadi as the README describes, create your key once, then index a folder. On Linux, use `./bin/kadi` instead of `.\bin\kadi.exe`.
@@ -55,6 +56,25 @@ Run `kadi index` again after the code changes. It reads every file again, but on
 
 **What it can't know.** Kadi reads the code without running it. It can't follow calls that are only decided while the program runs, such as a call through a Go interface or a function chosen by name. It marks guesses as "a guess". In a Git repository it skips what Git ignores, and it always skips files over 1 MB.
 
+## See the graph
+```powershell
+cd C:\path\to\your\code
+kadi view
+```
+
+This opens your browser with a picture of the indexed folder. It works without a model and without internet.
+
+- **Open:** choose a square to open a folder or a file. Circles are functions and document sections, and diamonds are types. Larger means more inside, or more links.
+- **Read:** choose a function to see its comment, its code, what it calls and what calls it.
+- **Play:** "Play what it runs" walks through a function step by step, in running order, with the condition of each step.
+- **Close:** choose a name in the path at the top of the panel, such as `src`.
+- **Search** finds anything, also in closed groups.
+- **Start view** reads the graph again. Run `kadi index` first if the code changed.
+
+The picture shows at most 1,200 things at once, and 150 from one group. The rest of a group is one grey circle, such as "40 more".
+
+**Who can see it.** Only a browser on this computer, while `kadi view` runs. The address works once, so it is useless to anyone who finds it later. Run `kadi view` again for a new one. The page can't change anything, loads nothing from the internet, and shows code with secrets removed. Press Ctrl+C to stop. On a computer without a browser, `kadi view -no-browser` only prints the address.
+
 ## Search by meaning
 Without a model, `search` matches words: "login" finds `login`, but not `verifyPassword`. A small model adds matches that are close in meaning. The results of both are combined.
 
@@ -93,6 +113,14 @@ claude mcp add kadi -- /path/to/kadi serve -C /path/to/code
 ```
 
 In JSON on Windows, write paths with `/` or `\\`. For several folders, add one entry for each.
+
+**Approve it in Claude Code.** Servers from a project's `.mcp.json` wait for your approval, because a project could start any program this way:
+
+1. Open a terminal in the folder with the `.mcp.json` file and run `claude`.
+2. Claude Code asks about the new servers. Check that the command is your own `kadi`, and approve.
+3. Run `claude mcp list`. Each kadi server should say it is connected, not "Pending approval".
+
+If you refused by mistake, run `claude mcp reset-project-choices` in that folder and start again at step 1.
 
 | Tool | What the agent can ask |
 |---|---|

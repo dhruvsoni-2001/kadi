@@ -17,6 +17,7 @@ var version = "dev"
 
 const usage = `usage:
   kadi index [folder]      read a folder of code, or read it again after changes
+  kadi view                show the graph in your browser
   kadi serve               answer an AI agent (MCP on standard input and output)
 
   kadi overview            describe the folder
@@ -29,7 +30,8 @@ const usage = `usage:
   kadi audit               show what agents asked
 
   Add -C <folder> after a command to use another folder than the current one,
-  and -all to show what flow and entries hide.
+  and -all to show what flow and entries hide. With view, -no-browser only
+  prints the address.
 
   kadi key create          create the key that encrypts your databases
   kadi key backup <file>   save a copy of the key; keep it somewhere safe

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kadi</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 id="name">kadi</h1>
+  <div id="find" role="search">
+    <input id="query" type="search" placeholder="Search names, comments and documents" aria-label="Search" autocomplete="off" spellcheck="false">
+    <div id="results" hidden></div>
+  </div>
+  <button id="reset" type="button" title="Read the graph again and close what you opened">Start view</button>
+  <button id="fit" type="button">Fit to screen</button>
+</header>
+<main>
+  <div id="picture" role="img" aria-label="Picture of the graph. The panel beside it lists the same things."></div>
+  <div id="legend">
+    <span><i class="folder"></i>Folder</span>
+    <span><i class="file"></i>File</span>
+    <span><i class="code"></i>Function</span>
+    <span><i class="type"></i>Type</span>
+    <span><i class="section"></i>Document section</span>
+  </div>
+  <p id="message" role="status"></p>
+</main>
+<aside id="panel" aria-label="Details"></aside>
+<script src="lib/graphology.min.js"></script>
+<script src="lib/sigma.min.js"></script>
+<script src="layout.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
