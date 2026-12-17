@@ -9,6 +9,7 @@ Set up Git, Go and a C compiler first, as the [README](../README.md#run-it-from-
 | `kadi key`: create, back up and restore the key | Works |
 | `kadi index`: read a folder of Go, JavaScript, TypeScript or Python code, and Markdown | Works. Other files are only listed |
 | `kadi overview`, `search`, `show`, `flow`, `callers`, `order`, `entries` | Work |
+| `kadi app`: the same in a window, with AI agents in terminals | Works on 64-bit Windows |
 | `kadi view`: explore the graph as a picture in your browser | Works |
 | `kadi serve`: answer AI agents, and `kadi audit`: show what they asked | Work |
 | Removing secrets and personal data before anything is stored | Works |
@@ -55,6 +56,36 @@ Run `kadi index` again after the code changes. It reads every file again, but on
 - The database is in `%LocalAppData%\kadi` on Windows and `~/.cache/kadi` on Linux. It can always be built again from the code.
 
 **What it can't know.** Kadi reads the code without running it. It can't follow calls that are only decided while the program runs, such as a call through a Go interface or a function chosen by name. It marks guesses as "a guess". In a Git repository it skips what Git ignores, and it always skips files over 1 MB.
+
+## The desktop app
+On 64-bit Windows, double-click `kadi.exe`, or run `kadi` without anything after it. `kadi app <folder>` opens a folder straight away.
+
+1. The first time, the app offers to create your key and to save a copy of it.
+2. Choose a folder. Kadi reads it, including all subfolders, and shows it as a picture. [See the graph](#see-the-graph) explains the picture.
+3. Start an agent at the bottom of the window. It runs in that folder, in a terminal, and can already ask kadi.
+
+| Agent | How kadi connects it |
+|---|---|
+| Claude Code | A settings file for this start only |
+| Codex | Options for this start only |
+| Gemini CLI | A settings file for this start only. Gemini refuses kadi until you trust the folder |
+| OpenCode | Settings for this start only |
+| Ollama | Starts Claude Code with the model that you choose. Models ending in `cloud` run on Ollama's servers |
+| Terminal | PowerShell |
+
+Claude Code, Gemini CLI and OpenCode were tested. Codex and Ollama were not yet.
+
+- The app shows only agents that are installed, and never changes their own settings. They use your account, ask for permission by their own rules, and can do what they can do in any terminal, such as commits and pull requests.
+- An agent sends what it reads to the company behind it, as always. Kadi itself sends nothing.
+- A terminal keeps running when you open another folder. Closing the window ends the programs in its terminals.
+- **Start view** reads the folder again.
+- To copy in a terminal, select text and press Ctrl+C. Ctrl+V pastes.
+
+**What the window can reach.** There is no port or address, so no other program or website can open the page. The page can't connect to the internet. The window is drawn by Microsoft's WebView2 Runtime, which is part of Windows 11. It sends Microsoft basic diagnostic data about itself, and [apps can't turn that off](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy). Kadi turns off its crash reports, because they could contain code. If this matters to you, use `kadi view` with a browser that you trust, or block `msedgewebview2.exe` in your firewall.
+
+If the window doesn't open, `kadi app -wait` shows messages in the terminal.
+
+**For developers.** Build with `-tags sqlite_fts5,kadi_debug` to get the developer tools in the window, and set `KADI_DEBUG_PORT` to drive it from a script. Never give such a build to others: the port gives any program on the computer full access to the window.
 
 ## See the graph
 ```powershell

@@ -44,7 +44,8 @@ func Run(ctx context.Context, e *query.Engine, name string, ready func(address s
 	if err != nil {
 		return fmt.Errorf("start the web view: %w", err)
 	}
-	s := newServer(e, name, listener.Addr().String())
+	s := NewServer(listener.Addr().String())
+	s.Show(e, name)
 	server := &http.Server{
 		Handler:           s,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -54,7 +55,7 @@ func Run(ctx context.Context, e *query.Engine, name string, ready func(address s
 	}
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
-	ready("http://" + s.host + "/#" + s.code)
+	ready(s.Address())
 	select {
 	case err = <-done:
 		return fmt.Errorf("web view: %w", err)
@@ -68,36 +69,71 @@ func Run(ctx context.Context, e *query.Engine, name string, ready func(address s
 	return nil
 }
 
-type server struct {
-	engine *query.Engine
-	name   string
+// Server answers the page. It shows one graph at a time.
+type Server struct {
 	host   string
 	token  string
+	styles string
 	routes *http.ServeMux
+
+	using  sync.RWMutex // held while a request reads the graph
+	engine *query.Engine
+	name   string
 
 	mu       sync.Mutex
 	code     string // swapped once for the token; then empty
 	universe *universe
 }
 
-func newServer(e *query.Engine, name, host string) *server {
-	s := &server{engine: e, name: name, host: host, token: rand.Text(), code: rand.Text(), routes: http.NewServeMux()}
+// NewServer returns a Server that answers requests for host only.
+func NewServer(host string) *Server {
+	s := &Server{host: host, token: rand.Text(), styles: "'self'", code: rand.Text(), routes: http.NewServeMux()}
 	page, err := fs.Sub(files, "page")
 	if err != nil {
 		panic(err) // the name is fixed and valid
 	}
 	s.routes.Handle("GET /", http.FileServerFS(page))
 	s.routes.HandleFunc("POST /api/start", s.start)
-	s.routes.HandleFunc("POST /api/view", s.private(s.view))
-	s.routes.HandleFunc("GET /api/item", s.private(s.item))
-	s.routes.HandleFunc("GET /api/search", s.private(s.search))
-	s.routes.HandleFunc("GET /api/flow", s.private(s.flow))
+	for pattern, handle := range map[string]func(*http.Request) (any, error){
+		"POST /api/view": s.view, "GET /api/item": s.item, "GET /api/search": s.search, "GET /api/flow": s.flow,
+	} {
+		s.Handle(pattern, func(r *http.Request) (any, error) {
+			s.using.RLock()
+			defer s.using.RUnlock()
+			if s.engine == nil {
+				return nil, fmt.Errorf("%w: open a folder first", ErrRequest)
+			}
+			return handle(r)
+		})
+	}
 	return s
 }
 
-func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// Address returns the address to open. It works once.
+func (s *Server) Address() string { return "http://" + s.host + "/#" + s.code }
+
+// Show changes the graph. It returns the one before, which is no longer used.
+func (s *Server) Show(e *query.Engine, name string) *query.Engine {
+	s.using.Lock()
+	defer s.using.Unlock()
+	old := s.engine
+	s.engine, s.name, s.universe = e, name, nil
+	return old
+}
+
+// Handle adds a request for data. It needs the token, like all others, and
+// sends what handle returns as JSON.
+func (s *Server) Handle(pattern string, handle func(*http.Request) (any, error)) {
+	s.routes.HandleFunc(pattern, s.private(handle))
+}
+
+// AllowInlineStyles is for the terminal in the desktop app, which writes its
+// own styles. Scripts stay limited to the files of the page.
+func (s *Server) AllowInlineStyles() { s.styles = "'self' 'unsafe-inline'" }
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src "+s.styles+"; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
@@ -113,7 +149,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // private answers only requests with the token. Its handlers return what to
 // send as JSON.
-func (s *server) private(handle func(*http.Request) (any, error)) http.HandlerFunc {
+func (s *Server) private(handle func(*http.Request) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.token)) != 1 {
 			http.Error(w, "open this page with: kadi view", http.StatusUnauthorized)
@@ -124,7 +160,7 @@ func (s *server) private(handle func(*http.Request) (any, error)) http.HandlerFu
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			http.Error(w, "this is no longer in the graph; reload the page", http.StatusNotFound)
-		case errors.Is(err, errRequest):
+		case errors.Is(err, ErrRequest):
 			http.Error(w, err.Error(), http.StatusBadRequest)
 		case err != nil:
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -135,9 +171,10 @@ func (s *server) private(handle func(*http.Request) (any, error)) http.HandlerFu
 	}
 }
 
-var errRequest = errors.New("the request can't be read")
+// ErrRequest marks a problem with the request, not with kadi.
+var ErrRequest = errors.New("this can't be done")
 
-func (s *server) start(w http.ResponseWriter, r *http.Request) {
+func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	code, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 100))
 	s.mu.Lock()
 	ok := err == nil && s.code != "" && subtle.ConstantTimeCompare(code, []byte(s.code)) == 1
@@ -153,14 +190,14 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, s.token)
 }
 
-func (s *server) view(r *http.Request) (any, error) {
+func (s *Server) view(r *http.Request) (any, error) {
 	var ask struct {
 		Open   []string `json:"open"` // null: choose for me
 		Reveal []string `json:"reveal"`
 		Fresh  bool     `json:"fresh"` // read the graph again
 	}
 	if err := json.NewDecoder(r.Body).Decode(&ask); err != nil {
-		return nil, errRequest
+		return nil, ErrRequest
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -200,7 +237,7 @@ type related struct {
 	More  bool    `json:"more"`
 }
 
-func (s *server) item(r *http.Request) (any, error) {
+func (s *Server) item(r *http.Request) (any, error) {
 	ctx := r.Context()
 	n, err := s.engine.Store.Node(ctx, r.FormValue("key"))
 	if err != nil {
@@ -248,7 +285,7 @@ func (s *server) item(r *http.Request) (any, error) {
 	return answer, nil
 }
 
-func (s *server) search(r *http.Request) (any, error) {
+func (s *Server) search(r *http.Request) (any, error) {
 	found := []thing{}
 	if strings.TrimSpace(r.FormValue("q")) == "" {
 		return found, nil
@@ -275,7 +312,7 @@ type step struct {
 	Repeated  bool   `json:"repeated,omitempty"`
 }
 
-func (s *server) flow(r *http.Request) (any, error) {
+func (s *Server) flow(r *http.Request) (any, error) {
 	key := r.FormValue("key")
 	all, more, err := s.engine.Store.Flow(r.Context(), key, flowDepth, 20*maxSteps)
 	if err != nil {

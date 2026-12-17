@@ -36,10 +36,14 @@ func graphCommand(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	folder := flags.String("C", ".", "")
 	all := flags.Bool("all", false, "")
 	noBrowser := flags.Bool("no-browser", false, "")
+	wait := flags.Bool("wait", false, "") // app: stay in this process
 	if err := flags.Parse(args[1:]); err != nil {
 		return errUsage
 	}
 	rest := flags.Args()
+	if args[0] == "app" && len(rest) <= 1 {
+		return startApp(ctx, strings.Join(rest, ""), *wait)
+	}
 	if args[0] == "index" && len(rest) == 1 {
 		*folder, rest = rest[0], nil
 	}
@@ -140,20 +144,32 @@ func open(ctx context.Context, folder string) (*query.Engine, error) {
 // openNearest opens the graph of folder, or of the nearest indexed folder above
 // it.
 func openNearest(ctx context.Context, folder string) (*query.Engine, error) {
-	folder, err := realPath(folder)
+	indexed, err := nearest(folder)
 	if err != nil {
 		return nil, err
+	}
+	if indexed == "" {
+		return nil, fmt.Errorf("%s is not indexed yet; run: kadi index %s", folder, folder)
+	}
+	return open(ctx, indexed)
+}
+
+// nearest returns the nearest indexed folder at or above folder, or "".
+func nearest(folder string) (string, error) {
+	folder, err := realPath(folder)
+	if err != nil {
+		return "", err
 	}
 	for dir := folder; ; dir = filepath.Dir(dir) {
 		name, err := databasePath(dir)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		if _, err := os.Stat(name); err == nil {
-			return open(ctx, dir)
+			return dir, nil
 		}
 		if dir == filepath.Dir(dir) {
-			return nil, fmt.Errorf("%s is not indexed yet; run: kadi index %s", folder, folder)
+			return "", nil
 		}
 	}
 }

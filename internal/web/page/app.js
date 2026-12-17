@@ -43,7 +43,7 @@ async function ask(path, body) {
   try {
     response = await fetch(path, options);
   } catch {
-    throw new Error("kadi is not running any more. Start it again with: kadi view");
+    throw new Error("kadi is not running any more. Start it again.");
   }
   if (!response.ok) throw new Error((await response.text()).trim());
   return response.json();
@@ -86,7 +86,7 @@ async function load(fresh) {
   document.title = view.name + " - kadi";
   $("name").textContent = view.name;
   if (open === null) open = view.open;
-  say(view.bubbles.length === 0 ? "This graph is empty. Run kadi index first." : view.cut ? "The thinnest lines are left out." : "");
+  say(view.bubbles.length === 0 ? desk.on ? "There is nothing to show in this folder." : "This graph is empty. Run kadi index first." : view.cut ? "The thinnest lines are left out." : "");
 
   // New bubbles start where the group was that they came out of, or in the
   // middle of the bubbles that they now stand for.
@@ -162,6 +162,8 @@ function draw() {
       stage: { background: "#101114" },
     },
   });
+  // The picture also changes size without the window, such as for a terminal.
+  new ResizeObserver(([e]) => { if (e.contentRect.width && e.contentRect.height) r.resize(); }).observe($("picture"));
   r.on("clickNode", ({ node }) => choose(node));
   r.on("clickStage", () => { stop(); selected = ""; mark(); overview(); });
   return r;
@@ -446,14 +448,17 @@ const restart = guard(async () => {
   overview();
   if (renderer) move(wholePicture);
 });
-$("reset").addEventListener("click", restart);
+$("reset").addEventListener("click", guard(async () => {
+  if (desk.on) await desk.update();
+  await restart();
+}));
 $("fit").addEventListener("click", () => { if (renderer) move(wholePicture); });
 
 // The address holds a code that works once. It is swapped for a token that this
 // tab keeps, so that the page can be reloaded.
 guard(async () => {
   const code = location.hash.slice(1);
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", location.pathname + location.search);
   token = sessionStorage.getItem("token") || "";
   if (code) {
     const response = await fetch("/api/start", { method: "POST", body: code });
@@ -462,5 +467,5 @@ guard(async () => {
     sessionStorage.setItem("token", token);
   }
   if (!token) throw new Error("Open this page with: kadi view");
-  await restart();
+  await (desk.on ? desk.start() : restart());
 })();

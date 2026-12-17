@@ -25,7 +25,8 @@ func TestRun(t *testing.T) {
 		stderr string
 	}{
 		{"version", []string{"version"}, 0, "kadi dev\n", ""},
-		{"no command", nil, 2, "", usage},
+		{"help", []string{"help"}, 2, "", usage}, // no command at all opens the app on Windows
+		{"app with two folders", []string{"app", "a", "b"}, 2, "", usage},
 		{"unknown command", []string{"nope"}, 2, "", usage},
 		{"missing file", []string{"key", "backup"}, 2, "", usage},
 		{"too many arguments", []string{"key", "backup", "a", "b"}, 2, "", usage},

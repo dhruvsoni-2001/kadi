@@ -37,6 +37,7 @@ Redaction of secrets and personal data
 | Documents | PDF text extraction and Goldmark for Markdown |
 | Local language model | Any OpenAI-compatible endpoint, such as llama.cpp or LM Studio |
 | Agent access | Model Context Protocol over stdio, with the official Go library. HTTP may follow |
+| Desktop app | One window with the web view in it, shown by the WebView2 Runtime that is part of Windows 11. Requests of the page are answered inside the program, without a port. Terminals use the Windows pseudo console and xterm.js |
 | Web view | Sigma.js and Graphology with plain JavaScript, embedded in the binary. No build step, so no Node |
 
 ## Data model

@@ -10,6 +10,7 @@
 <body>
 <header>
   <h1 id="name">kadi</h1>
+  <button id="folder" type="button" hidden>Open folder</button>
   <div id="find" role="search">
     <input id="query" type="search" placeholder="Search names, comments and documents" aria-label="Search" autocomplete="off" spellcheck="false">
     <div id="results" hidden></div>
@@ -29,9 +30,16 @@
   <p id="message" role="status"></p>
 </main>
 <aside id="panel" aria-label="Details"></aside>
+<section id="dock" aria-label="Terminals" hidden>
+  <div id="grip" role="separator" aria-orientation="horizontal" aria-label="Height of the terminal" tabindex="0" hidden></div>
+  <div id="tabs"></div>
+  <div id="screens" hidden></div>
+</section>
+<section id="welcome" aria-label="Open a folder" hidden></section>
 <script src="lib/graphology.min.js"></script>
 <script src="lib/sigma.min.js"></script>
 <script src="layout.js"></script>
+<script src="desk.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
