@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the intended design. So far only the build foundation exists: tests prove that the native libraries work together.
+This describes the intended design. So far modules 1, 2 and 5 exist, and the main parts of 3 and 4. Instead of watching files all the time, kadi checks for changes before it answers an agent. Markdown documents are read by `internal/parser/doc`.
 
 ## Principles
 1. **Deterministic first.** Never use a language model for structure that a parser can extract.
@@ -32,16 +32,19 @@ Redaction of secrets and personal data
 |---|---|
 | Storage | SQLite with SQLCipher encryption |
 | Search | SQLite FTS5 for keywords and sqlite-vec for meaning, with the rankings combined |
+| Search by meaning | A small static model (Model2Vec format) that runs inside kadi: a vector for each word piece, averaged. No graphics card or other program |
 | Code parsing | Tree-sitter: TypeScript, JavaScript, Go and Python first. SQL follows once a parser is chosen |
 | Documents | PDF text extraction and Goldmark for Markdown |
-| Local model | Any OpenAI-compatible endpoint, such as llama.cpp or LM Studio |
-| Agent access | Model Context Protocol over stdio or HTTP |
+| Local language model | Any OpenAI-compatible endpoint, such as llama.cpp or LM Studio |
+| Agent access | Model Context Protocol over stdio, with the official Go library. HTTP may follow |
 | Web view | React, Sigma.js and Graphology, embedded in the binary |
 
 ## Data model
-- **Files** are tracked by content hash, so only changed files are indexed again.
+- **Files** are tracked by a hash, which covers the file's nodes and links, so only files with a different result are written again. All code files are read each time, because a change in one can give calls in others a new target.
 - **Nodes** are things: functions, routes, tables, document sections, people, tickets.
 - **Edges** are relationships, such as `CALLS`, `IMPORTS` or `MENTIONS`. Each records where it came from and how certain it is.
+- **Calls** are stored once for each place they are written, with their position, condition and timing. This is how kadi can show what runs first. Reading code can't always tell what will run, so each link is marked certain, possible or observed.
+- **Links between files** use a node's permanent key. They survive when one of the files is indexed again, and show as unresolved if the target is missing.
 - **Audit entries** record agent requests. Each includes the previous entry's hash, so changes can be detected.
 
 ## First modules
@@ -51,8 +54,8 @@ Built in this order. Redaction comes before ingestion because files must be reda
 | Order | Package | Purpose | Done when |
 |---|---|---|---|
 | 1 | `internal/store` | Encrypted storage, search and graph queries | The file can't be read without its key; changed audit entries are detected |
-| 2 | `internal/security` | Redaction and the outbound connection block | Fake secrets never reach storage; outbound calls are blocked by default |
-| 3 | `internal/ingest` | File watching, ignore rules and change detection | Changing one file indexes only that file; deleting it leaves nothing behind |
+| 2 | `internal/security` | Keys, redaction and the outbound connection block | Fake secrets are removed from text; outbound calls are blocked by default |
+| 3 | `internal/ingest` | File watching, ignore rules and change detection | Changing one file indexes only that file; deleting it leaves nothing behind; fake secrets never reach storage |
 | 4 | `internal/parser/code` | Symbols and links between files | Calls and imports resolve across files without a model |
 | 5 | `internal/query`, `internal/mcp` | Agent queries within a token limit | An MCP client gets search and impact answers that never exceed the limit |
 

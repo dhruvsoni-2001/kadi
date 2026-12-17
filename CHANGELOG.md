@@ -5,6 +5,15 @@ Notable changes to kadi, newest first.
 ## Unreleased
 
 ### Added
+- Search by meaning, with a small model that runs inside kadi. `kadi model install` downloads it, and `kadi model add` takes it from a folder. Without a model, search matches words as before.
+- Search ignores filler words such as "the" and "how", and is faster when limited to some kinds.
+- `kadi serve` answers AI agents through the Model Context Protocol, with five read-only tools, a token limit on every answer and a log of each request. `kadi audit` shows and checks the log.
+- Markdown documents are indexed by section and linked to the files and code they mention.
+- `kadi show` and `kadi overview`.
+- `kadi index` reads Go, JavaScript, TypeScript and Python code, with secrets removed first. `search`, `flow`, `callers`, `order` and `entries` answer questions about it.
+- `kadi key create`, `key backup` and `key restore`. The key is kept in the system's password store.
+- Redaction of secrets and personal data, and an HTTP client that blocks outbound connections unless they are allowed. Both are Go packages that later modules will use.
+- Encrypted graph store: keyword and vector search, callers and paths, calls in running order, load order, backups and a tamper-evident audit log. It is a Go package only, with no command yet.
 - Project overview, architecture, contributor rules and security policy.
 - Apache License 2.0.
 - Build foundation: Go module, tests proving that SQLCipher, FTS5, sqlite-vec and Tree-sitter work together, and CI for Windows and Linux.

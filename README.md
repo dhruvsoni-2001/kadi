@@ -2,7 +2,7 @@
 
 A local-first knowledge graph engine, written in Go. Kadi will index source code, PDFs, Markdown and tickets into one encrypted graph that people can explore and AI agents can query.
 
-> **Status:** early design. There is nothing to install yet.
+> **Status:** early development. Kadi can index Go, JavaScript, TypeScript and Python code and Markdown documents, and answer questions about them from the command line or for AI agents. There are no releases yet, so build it from source.
 
 ## Goals
 - **One graph** for code, documents and tickets, linked to each other.
@@ -40,7 +40,7 @@ go build -tags sqlite_fts5 -o bin/kadi ./cmd/kadi
 ./bin/kadi version
 ```
 
-This prints `kadi dev`. `version` is the only command so far.
+This prints `kadi dev`. To index your own code, follow the [quick start](docs/running.md#quick-start). To let an AI agent use it, see [Connect an AI agent](docs/running.md#connect-an-ai-agent).
 
 **Run the tests**
 
@@ -58,6 +58,7 @@ The first run compiles the database and parsers, so it can take several minutes.
 | `build constraints exclude all Go files` | Go found no C compiler. Install one and open a new terminal. If it still fails, set the environment variable `CGO_ENABLED` to `1` |
 
 ## Learn more
+- [Running kadi](docs/running.md): what works today, examples, tests and speed checks
 - [Architecture](docs/architecture.md): how the parts fit together
 - [Changelog](CHANGELOG.md): what has changed
 - [Security policy](SECURITY.md): how to report a vulnerability

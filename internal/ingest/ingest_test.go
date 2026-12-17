@@ -1,0 +1,158 @@
+package ingest
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/dhruvsoni-2001/kadi/internal/store"
+)
+
+func write(t *testing.T, root, name, text string) {
+	t.Helper()
+	name = filepath.Join(root, name)
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newStore(t *testing.T) *store.Store {
+	t.Helper()
+	s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "graph.db"), bytes.Repeat([]byte{7}, store.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func index(t *testing.T, s *store.Store, root string) Result {
+	t.Helper()
+	r, err := Run(t.Context(), s, nil, root, "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// target returns what the first call made by key leads to.
+func target(t *testing.T, s *store.Store, key string) (string, bool) {
+	t.Helper()
+	steps, _, err := s.Flow(t.Context(), key, 1, 10)
+	if err != nil || len(steps) == 0 {
+		t.Fatalf("flow: %d steps, error %v", len(steps), err)
+	}
+	return steps[0].Call.Target, steps[0].Node != nil
+}
+
+func TestOnlyChangesAreWritten(t *testing.T) {
+	root, s := t.TempDir(), newStore(t)
+	write(t, root, "go.mod", "module example.com/a\n")
+	write(t, root, "main.go", "package main\nfunc main() { helper() }\n")
+	write(t, root, "other.go", "package main\nfunc other() {}\n")
+	write(t, root, "notes.md", "# Notes")
+	if r := index(t, s, root); r.Files != 4 || r.Parsed != 2 || r.Written != 4 || r.Linked != 0 {
+		t.Errorf("first run: %+v", r)
+	}
+	if r := index(t, s, root); r.Written != 0 || r.Deleted != 0 {
+		t.Errorf("second run without changes: %+v", r)
+	}
+
+	// A new file gives main.go's call a target, so both are written.
+	write(t, root, "helper.go", "package main\nfunc helper() {}\n")
+	if r := index(t, s, root); r.Written != 2 || r.Linked != 1 {
+		t.Errorf("after adding a file: %+v", r)
+	}
+	if key, found := target(t, s, "r:main.go#main"); key != "r:helper.go#helper" || !found {
+		t.Errorf("main calls %s, found %v", key, found)
+	}
+
+	if err := os.Remove(filepath.Join(root, "helper.go")); err != nil {
+		t.Fatal(err)
+	}
+	if r := index(t, s, root); r.Written != 1 || r.Deleted != 1 {
+		t.Errorf("after deleting a file: %+v", r)
+	}
+	if found, err := s.Search(t.Context(), store.Query{Text: "helper"}); err != nil || len(found) != 0 {
+		t.Errorf("the deleted function is still found: %v, %v", found, err)
+	}
+}
+
+func TestSecretsNeverReachTheStore(t *testing.T) {
+	root, s := t.TempDir(), newStore(t)
+	secret := "hunter2" + "hunter2"
+	token := "ghp" + "_" + "a1B2c3D4a1B2c3D4a1B2c3D4a1B2c3D4a1B2"
+	write(t, root, "a.py", "def login(user, password=\""+secret+"\"):\n    \"\"\"Use "+token+" or mail asha@kadi-test.io.\"\"\"\n    if user == \"x\" and password == \""+secret+"\": go()\n")
+	write(t, root, "a.ts", "// token: "+token+"\nexport const api = (token = \""+secret+"\") => { if (token === '"+secret+"') go() }\n")
+	write(t, root, ".env", "PASSWORD="+secret)
+	if r := index(t, s, root); r.Redacted < 6 {
+		t.Errorf("only %d values were removed", r.Redacted)
+	}
+	// Read back everything, including conditions on calls.
+	found := 0
+	for _, name := range []string{"login", "api"} {
+		nodes, err := s.Named(t.Context(), name)
+		if err != nil || len(nodes) != 1 {
+			t.Fatalf("%s: %v, %v", name, nodes, err)
+		}
+		steps, _, err := s.Flow(t.Context(), nodes[0].Key, 1, 10)
+		if err != nil || len(steps) != 1 {
+			t.Fatalf("flow of %s: %v, %v", name, steps, err)
+		}
+		n := nodes[0]
+		for _, text := range []string{n.Signature, n.Doc, steps[0].Call.Condition} {
+			if bytes.Contains([]byte(text), []byte("REDACTED")) {
+				found++
+			}
+			for _, private := range []string{secret, token, "asha@"} {
+				if bytes.Contains([]byte(text), []byte(private)) {
+					t.Errorf("%q is stored in %q", private, text)
+				}
+			}
+		}
+	}
+	if found < 5 {
+		t.Errorf("only %d of the stored texts show a redaction, so the test proves little", found)
+	}
+}
+
+func TestGitIgnoreIsFollowed(t *testing.T) {
+	root, s := t.TempDir(), newStore(t)
+	write(t, root, "a.go", "package a")
+	write(t, root, "made/b.go", "package b")
+	write(t, root, "node_modules/c.js", "c()")
+	// Without Git, only well-known folders are left out.
+	if r := index(t, s, root); r.Files != 2 {
+		t.Errorf("without git: %+v", r)
+	}
+	if out, err := exec.Command("git", "-C", root, "init").CombinedOutput(); err != nil {
+		t.Skipf("git: %v %s", err, out)
+	}
+	write(t, root, ".gitignore", "made/\nnode_modules/\n")
+	if r := index(t, s, root); r.Files != 2 || r.Deleted != 1 { // .gitignore and a.go
+		t.Errorf("with git: %+v", r)
+	}
+}
+
+func TestUnsuitableFilesAreSkipped(t *testing.T) {
+	root, s, outside := t.TempDir(), newStore(t), t.TempDir()
+	write(t, root, "ok.py", "def ok(): pass")
+	write(t, root, "binary.py", "a\x00b")
+	write(t, root, "latin.py", "# caf\xe9")
+	write(t, root, "large.py", string(bytes.Repeat([]byte("# x\n"), maxFileSize/4+1)))
+	write(t, outside, "private.py", "def private(): pass")
+	want := 3
+	if err := os.Symlink(filepath.Join(outside, "private.py"), filepath.Join(root, "link.py")); err == nil {
+		want++
+	} else {
+		t.Logf("links are not tested: %v", err) // Windows needs a permission for them
+	}
+	if r := index(t, s, root); r.Parsed != 1 || r.Skipped != want {
+		t.Errorf("%+v, want %d skipped", r, want)
+	}
+}
