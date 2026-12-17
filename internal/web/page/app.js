@@ -1,26 +1,26 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const colors = { folder: "#9c9c9c", more: "#6f6f6f", file: "#338ced", code: "#00a888", type: "#00a888", section: "#e76624" };
-const shapes = { folder: "square", file: "square", type: "diamond" };
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const wholePicture = { x: 0.5, y: 0.5, ratio: 1, angle: 0 };
 
 // look says how to draw a kind of node.
 function look(kind) {
-  if (kind in colors) return kind;
+  if (["folder", "more", "file", "section"].includes(kind)) return kind;
   return kind === "function" || kind === "method" ? "code" : "type";
 }
 
 let token = "";
-let open = null; // groups that the user opened; null: let the server choose
+let mode = "map"; // the view that shows
+let detail = "folders"; // how much of the map is open
+let open = null; // groups that are open on the map; null: let kadi choose
 let reveal = []; // nodes that must show
-let bubbles = new Map();
-let selected = ""; // the id of a bubble
-let flow = null; // {key, steps, at, timer, rows, buttons}
+let bubbles = new Map(); // what is on the map
+let total = 0; // items in the whole graph
+let selected = ""; // the id of a bubble, or of a group
+let reading = ""; // what the panel shows
+let flow = null; // {key, name, steps, hidden, more, at, timer}
+let impact = null; // {key, far: Map of key to distance}
 let asked = 0; // counts pictures, so that a late answer is ignored
-const graph = new graphology.DirectedGraph();
-let renderer = null;
 
 // element makes an HTML element. Text is always set as text, never as HTML,
 // because names and comments come from files that nobody checked.
@@ -33,6 +33,12 @@ function element(tag, properties, ...children) {
 const button = (text, onclick) => element("button", { type: "button", onclick }, text);
 const quiet = (text) => element("p", { className: "quiet" }, text);
 const number = (n, one, many) => n.toLocaleString() + " " + (n === 1 ? one : many);
+
+// facts says the most useful things about a bubble in one line.
+function facts(b) {
+  return [b.entry && "starts here", b.items > 0 && number(b.items, "item", "items"), b.length > 0 && number(b.length, "line", "lines"),
+    b.users > 0 ? "used " + (b.users === 1 ? "once" : b.users.toLocaleString() + " times") : b.kind !== "more" && b.uses > 0 && "uses others"].filter(Boolean).join(", ");
+}
 
 function say(text) { $("message").textContent = text; }
 
@@ -56,20 +62,11 @@ function guard(task) {
   };
 }
 
-/* The picture */
-
-const weigh = (l) => (l.calls || 0) + (l.imports || 0) + (l.other || 0);
+/* The map */
 
 function sizeOf(b) {
-  if (b.kind === "more") return 6;
-  return b.group ? Math.min(30, 7 + 2.6 * Math.log2(1 + b.items)) : Math.min(15, 4 + 1.5 * Math.log2(1 + b.uses));
-}
-
-// outer returns the group around a group.
-function outer(id) {
-  if (!id || id === "folder:") return "";
-  const path = id.slice(id.indexOf(":") + 1);
-  return "folder:" + path.slice(0, Math.max(0, path.lastIndexOf("/")));
+  if (b.kind === "more") return 9;
+  return b.group ? Math.min(24, 9 + 1.6 * Math.log2(1 + b.items)) : Math.min(15, 5.5 + 1.2 * Math.log2(1 + b.uses));
 }
 
 // within says whether a bubble is somewhere inside an open group.
@@ -78,117 +75,49 @@ function within(b, group) {
   return false;
 }
 
-// load asks for a picture and draws it.
-async function load(fresh) {
+// load asks for what is on the map and draws it. With level, it opens everything
+// up to that level.
+async function load({ fresh = false, level = "" } = {}) {
   const mine = ++asked;
-  const view = await ask("/api/view", { open, reveal, fresh: Boolean(fresh) });
+  const view = await ask("/api/view", { open, reveal, fresh, detail: level, whole: detail === "all" });
   if (mine !== asked) return;
   document.title = view.name + " - kadi";
   $("name").textContent = view.name;
-  if (open === null) open = view.open;
-  say(view.bubbles.length === 0 ? desk.on ? "There is nothing to show in this folder." : "This graph is empty. Run kadi index first." : view.cut ? "The thinnest lines are left out." : "");
-
-  // New bubbles start where the group was that they came out of, or in the
-  // middle of the bubbles that they now stand for.
-  const places = new Map();
-  const sums = new Map();
-  graph.forEachNode((id, a) => {
-    places.set(id, a);
-    for (let g = bubbles.get(id).parent; g; g = outer(g)) {
-      const s = sums.get(g) || { x: 0, y: 0, n: 0 };
-      sums.set(g, { x: s.x + a.x, y: s.y + a.y, n: s.n + 1 });
-    }
-  });
-  for (const [g, s] of sums) if (!places.has(g)) places.set(g, { x: s.x / s.n, y: s.y / s.n });
-  const started = new Map();
-  const nodes = view.bubbles.map((b) => {
-    let at = places.get(b.id);
-    if (!at) {
-      let source = b.parent;
-      while (source && !places.has(source)) source = outer(source);
-      const n = started.get(b.parent) || 0;
-      started.set(b.parent, n + 1);
-      at = around(places.get(source) || { x: 0, y: 0 }, n);
-    }
-    return { id: b.id, parent: b.parent, size: sizeOf(b), x: at.x, y: at.y };
-  });
-  arrange(nodes, view.lines, 700);
-
+  if (open === null || level) open = view.open;
+  total = view.items;
+  const left = view.bubbles.reduce((sum, b) => sum + (b.kind === "more" ? b.items : 0), 0);
+  say(view.bubbles.length === 0 ? desk.on ? "There is nothing to show in this folder." : "This graph is empty. Run kadi index first."
+    : left && detail === "all" ? "This is too much to draw at once. " + number(left, "item is", "items are") + " in the grey circles." : view.cut ? "The thinnest lines are left out." : "");
   bubbles = new Map(view.bubbles.map((b) => [b.id, b]));
-  if (!bubbles.has(selected)) selected = "";
-  graph.clear();
-  for (const n of nodes) {
-    const b = bubbles.get(n.id), kind = look(b.kind);
-    graph.addNode(n.id, { x: n.x, y: n.y, size: n.size, label: b.label, color: colors[kind], shape: shapes[kind] || "circle" });
-  }
-  for (const l of view.lines) {
-    const weight = weigh(l);
-    graph.addDirectedEdge(l.from, l.to, { weight, size: weight ? Math.min(5, 0.8 + Math.log10(weight)) : 0.6 });
-  }
-  if (!renderer) renderer = draw();
+  map.set(view.bubbles, view.lines);
+  legend(view);
   mark();
 }
 
-function draw() {
-  const parts = Sigma.rendering;
-  const r = new Sigma(graph, $("picture"), {
-    settings: {
-      labelDensity: 1.4, labelRenderedSizeThreshold: 5, minCameraRatio: 0.02, maxCameraRatio: 4, stagePadding: 60,
-      doubleClickZoomingRatio: 1,
-    },
-    primitives: {
-      nodes: { shapes: [parts.sdfCircle(), parts.sdfSquare(), parts.sdfDiamond()] },
-      edges: { paths: [parts.pathCurved(), parts.pathLoop()], extremities: [parts.extremityArrow()], layers: [parts.layerPlain()] },
-    },
-    styles: {
-      nodes: {
-        x: { attribute: "x" }, y: { attribute: "y" }, size: { attribute: "size" },
-        shape: { attribute: "shape" }, color: { attribute: "color" }, label: { attribute: "label" },
-        opacity: (_, state) => (state.dim ? 0.18 : 1),
-        depth: (_, state) => (state.isHovered || state.main ? "topNodes" : "nodes"),
-        labelColor: "#efefef", labelSize: 12, labelFont: "system-ui, 'Segoe UI', sans-serif",
-        labelVisibility: (_, state) => (state.isHovered || state.main ? "visible" : state.dim ? "hidden" : "auto"),
-        backdropVisibility: (_, state) => (state.isHovered || state.main ? "visible" : "hidden"),
-        backdropColor: "#26272b", backdropBorderColor: (_, state) => (state.main ? "#efefef" : "#5a5b60"),
-        backdropBorderWidth: 1, backdropShadowColor: "rgba(0, 0, 0, 0.6)", backdropShadowBlur: 10, backdropPadding: 5,
-        cursor: "pointer",
-      },
-      edges: {
-        size: { attribute: "size" }, path: "curved", head: "arrow",
-        color: (a, state) => (state.main ? "#efefef" : a.weight ? "#7c7e86" : "#4a4b51"),
-        opacity: (a, state) => (state.main ? 0.95 : state.dim ? 0.06 : 0.45),
-        depth: (_, state) => (state.main ? "topEdges" : "edges"),
-      },
-      stage: { background: "#101114" },
-    },
-  });
-  // The picture also changes size without the window, such as for a terminal.
-  new ResizeObserver(([e]) => { if (e.contentRect.width && e.contentRect.height) r.resize(); }).observe($("picture"));
-  r.on("clickNode", ({ node }) => choose(node));
-  r.on("clickStage", () => { stop(); selected = ""; mark(); overview(); });
-  return r;
-}
-
-// mark dims what has nothing to do with the selection or the flow.
-function mark() {
-  const main = new Set(), near = new Set(), mainLines = new Set();
-  if (flow) {
-    near.add(bubbleOf(flow.key));
-    for (const s of flow.steps) near.add(bubbleOf(s.key));
-    const step = flow.steps[flow.at];
-    main.add(bubbleOf(step ? step.key : flow.key));
-    if (step) mainLines.add(graph.directedEdge(bubbleOf(step.from), bubbleOf(step.key)));
-  } else if (selected) {
-    main.add(selected);
-    near.add(selected);
-    graph.forEachNeighbor(selected, (id) => near.add(id));
-    graph.forEachEdge(selected, (id, a) => { if (a.weight) mainLines.add(id); });
-  }
-  const some = near.size > 0;
-  graph.forEachNode((id) => renderer.setNodeState(id, { main: main.has(id), dim: some && !near.has(id) }));
-  graph.forEachEdge((id, _, from, to) => renderer.setEdgeState(id, {
-    main: mainLines.has(id), dim: some && !mainLines.has(id) && !(flow && near.has(from) && near.has(to)),
-  }));
+// legend explains the shapes and lines that are on the map. Each one is also a
+// switch that hides them.
+function legend(view) {
+  const kinds = new Set(map.order.map((n) => n.kind)), lines = new Set(map.lines.map((l) => l.kind));
+  const shapes = { folder: "Folders", file: "Files", code: "Functions", type: "Types", section: "Document sections" };
+  const links = { calls: ["Calls", "code"], imports: ["Imports", "file"], mentions: ["Mentions", "section"], contains: ["Contains", "folder"] };
+  const toggle = (kind, sign, text) => {
+    const b = element("button", { type: "button", ariaPressed: String(!map.hidden.has(kind)), title: "Show or hide" }, sign, text);
+    b.onclick = () => {
+      if (!map.hidden.delete(kind)) map.hidden.add(kind);
+      b.ariaPressed = String(!map.hidden.has(kind));
+      map.draw();
+    };
+    return b;
+  };
+  $("legend").replaceChildren(
+    ...Object.entries(shapes).filter(([k]) => kinds.has(k)).map(([k, text]) => toggle(k, element("i", { className: k }), text)),
+    ...Object.entries(links).filter(([k]) => lines.has(k)).map(([k, [text, color]]) => {
+      const sign = element("hr", {});
+      sign.style.borderColor = `var(--${color})`;
+      if (k === "contains") sign.style.borderTopStyle = "dotted";
+      return toggle(k, sign, text);
+    }));
+  for (const b of $("detail").children) b.ariaPressed = String(b.dataset.detail === detail);
 }
 
 // bubbleOf returns the bubble that shows a node. A closed file stands for the
@@ -199,21 +128,46 @@ function bubbleOf(key) {
   return "";
 }
 
-function move(state) {
-  if (calm) renderer.getCamera().setState(state);
-  else renderer.getCamera().animate(state, { duration: 450 });
+// mark brings forward what belongs to the choice, the flow or the impact.
+function mark() {
+  if (mode !== "map") return views.mark();
+  if (flow) {
+    const near = new Set([bubbleOf(flow.key), ...flow.steps.map((s) => bubbleOf(s.key))]), steps = new Set();
+    const step = flow.steps[flow.at];
+    if (step) steps.add(bubbleOf(step.from) + " " + bubbleOf(step.key));
+    return map.mark({ main: new Set([bubbleOf(step ? step.key : flow.key)]), near, steps });
+  }
+  if (impact) {
+    const far = new Map();
+    for (const [key, distance] of impact.far) {
+      const id = bubbleOf(key);
+      if (id) far.set(id, Math.min(distance, far.get(id) || 9));
+    }
+    const main = bubbleOf(impact.key);
+    far.delete(main);
+    return map.mark({ main: new Set([main]), near: new Set([main, ...far.keys()]), far });
+  }
+  if (bubbles.has(selected)) return map.mark(map.around(selected));
+  map.mark(selected ? { main: new Set([selected]), near: new Set([...bubbles.values()].filter((b) => within(b, selected)).map((b) => b.id)) } : null);
 }
 
-// lookAt moves the picture to a bubble, or to everything in an open group.
-function lookAt(id) {
-  const ids = bubbles.has(id) ? [id] : [...bubbles.values()].filter((b) => within(b, id)).map((b) => b.id);
-  if (ids.length === 0) return;
-  renderer.refresh(); // the new places count from now on
-  const places = ids.map((i) => renderer.graphToFramedGraph(graph.getNodeAttributes(i)));
-  const xs = places.map((p) => p.x), ys = places.map((p) => p.y);
-  const [left, right, low, high] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const ratio = ids.length === 1 ? Math.min(renderer.getCamera().ratio, 0.5) : Math.min(1.1, Math.max(0.15, 1.3 * Math.max(right - left, high - low)));
-  move({ x: (left + right) / 2, y: (low + high) / 2, ratio });
+// setMode shows another view.
+async function setMode(next) {
+  mode = next;
+  for (const b of $("views").children) b.ariaPressed = String(b.dataset.view === mode);
+  for (const id of ["picture", "tools", "zoom"]) $(id).hidden = mode !== "map";
+  $("board").hidden = mode === "map";
+  say("");
+  player();
+  if (mode !== "map") return views.show(mode);
+  $("board").replaceChildren();
+  views.watch?.disconnect();
+  if (flow) await showFlow();
+  else if (selected && !bubbles.has(selected) && !open.includes(selected)) {
+    if (/^(folder|file):/.test(selected)) open = [...open, selected]; else reveal = [selected];
+    await load();
+  }
+  mark();
 }
 
 /* Opening, closing and choosing */
@@ -221,9 +175,9 @@ function lookAt(id) {
 const openGroup = guard(async (id) => {
   stop();
   if (!open.includes(id)) open = [...open, id];
-  selected = "";
+  selected = id;
   await load();
-  lookAt(id);
+  map.lookAt(id);
   groupPanel(id);
 });
 
@@ -234,15 +188,16 @@ const closeGroup = guard(async (id) => {
   await load();
   selected = id;
   mark();
+  if (!map.sees(id)) map.lookAt(id);
   groupPanel(id);
 });
 
-// choose opens a group and selects anything else.
+// choose opens a group on the map and selects anything else.
 const choose = guard(async (id) => {
   const b = bubbles.get(id);
   if (b.kind === "more") {
     if (!open.includes(b.parent) && b.parent !== "folder:") return openGroup(b.parent);
-    return say("This group has too much to show at once. Search for what you need, and it will appear.");
+    return say("This group has too much to show at once. Search for what you need, and it will appear. The list has more too.");
   }
   if (b.group) return openGroup(id);
   say("");
@@ -252,18 +207,27 @@ const choose = guard(async (id) => {
   if (b.key) await itemPanel(b.key); else groupPanel(id);
 });
 
-// find shows a node that may not be in the picture yet.
+// find shows a node on the map, where it may not be yet.
 const find = guard(async (key) => {
   $("results").hidden = true;
+  if (mode !== "map") { selected = ""; stop(); await setMode("map"); }
   stop();
   if (!bubbles.has(key)) {
     reveal = [key];
     await load();
   }
   selected = bubbleOf(key);
-  if (!selected) throw new Error("This is no longer in the graph. Reload the page.");
+  if (!selected) throw new Error("This is no longer in the graph. Choose Refresh.");
   mark();
-  lookAt(selected);
+  map.lookAt(selected);
+  await itemPanel(key);
+});
+
+// pick reads a node. On the map, it also goes there.
+const pick = guard(async (key) => {
+  if (mode === "map" && !flow && !impact) return find(key);
+  $("results").hidden = true;
+  if (!flow && !impact) { selected = key; mark(); }
   await itemPanel(key);
 });
 
@@ -276,142 +240,189 @@ function show(...children) {
 
 // row shows a thing as a button. The second line is where it is, unless under
 // says something else.
-function row(thing, { right = "", under = thing.path + (thing.line ? ":" + thing.line : ""), onclick = () => find(thing.key) } = {}) {
+function row(thing, { right = "", under = thing.path + (thing.line ? ":" + thing.line : ""), onclick = () => pick(thing.key) } = {}) {
   return element("button", { type: "button", className: "row", onclick },
     element("i", { className: look(thing.kind) }), element("b", {}, thing.name || thing.path),
     element("small", {}, right), element("small", { className: "under" }, under));
 }
 
-// trail shows the groups around something. Choosing one closes it.
+// trail shows the groups around something. On the map, choosing one closes it.
 function trail(id) {
   const parts = [];
   for (let g = id; g && g !== "folder:"; g = outer(g)) {
     const name = g.slice(g.indexOf(":") + 1);
     const label = name.slice(name.lastIndexOf("/") + 1), group = g;
-    parts.unshift(bubbles.has(g) ? label
-      : Object.assign(button(label, () => closeGroup(group)), { title: "Close " + name }));
+    parts.unshift(mode !== "map" ? Object.assign(button(label, () => views.enter(group)), { title: "Open " + name })
+      : bubbles.has(g) ? label : Object.assign(button(label, () => closeGroup(group)), { title: "Close " + name }));
   }
   return element("div", { className: "trail" }, ...parts.flatMap((p, i) => (i ? ["/", p] : [p])));
 }
 
 // listOf shows bubbles as text, for people who can't use the picture.
-function listOf(list) {
-  return [...list].sort((a, b) => b.uses - a.uses).slice(0, 60).map((b) => row({ kind: b.kind, name: b.label }, {
-    right: b.group ? number(b.items, "item", "items") : "", under: "", onclick: () => choose(b.id),
+function listOf(list, onclick = (b) => choose(b.id)) {
+  return [...list].sort((a, b) => (a.kind === "more") - (b.kind === "more") || b.uses - a.uses).slice(0, 60).map((b) => row({ kind: b.kind, name: b.label }, {
+    right: b.items > 0 ? number(b.items, "item", "items") : "", under: "", onclick: () => onclick(b),
   }));
 }
 
 function overview() {
-  let items = 0;
-  for (const b of bubbles.values()) items += b.items || (b.kind === "file" ? 0 : 1);
-  show(element("h2", {}, $("name").textContent), quiet(number(items, "item", "items") + " in this graph."),
-    quiet("Choose a square to open it, and anything else to read it. Larger means more inside, or more links."),
-    element("h3", {}, "In the picture"), ...listOf(bubbles.values()));
+  reading = "";
+  show(element("h2", {}, $("name").textContent), quiet(number(total, "item", "items") + " in this graph: functions, types and document sections."),
+    quiet("On the map, choose a square with a number to open it, and anything else to read it. Scroll to come closer: more names and facts appear. Everything opens the whole graph at once."),
+    element("h3", {}, "On the map"), ...listOf(bubbles.values(), (b) => (mode === "map" ? choose(b.id) : b.key || b.group ? views.choose(b) : setMode("map"))));
 }
 
+// groupPanel is about a group on the map.
 function groupPanel(id) {
+  reading = id;
   const b = bubbles.get(id), path = id.slice(id.indexOf(":") + 1);
   const inside = [...bubbles.values()].filter((c) => within(c, id));
   const own = inside.find((c) => c.kind === "file" && "file:" + c.path === id);
   show(trail(outer(id)), element("h2", {}, path.slice(path.lastIndexOf("/") + 1)),
     element("div", { className: "actions" },
       b ? button("Open", () => openGroup(id)) : button("Close", () => closeGroup(id)),
-      own && button("About this file", () => choose(own.id))),
-    b && quiet(number(b.items, "item", "items") + " inside, " + number(b.uses, "link", "links") + " to and from it."),
+      own && button("About this file", () => choose(own.id)),
+      button("See its layers", guard(async () => { views.group = id; await setMode("layers"); await groupFacts(id); }))),
+    b && quiet(facts(b) + "."), b?.about && element("p", {}, b.about),
     inside.length > 0 && element("h3", {}, "Inside"), ...listOf(inside));
 }
 
+// groupFacts is about a group in one of the other views.
+async function groupFacts(id) {
+  reading = id;
+  const { group, bubbles: inside, more } = await ask("/api/inside?id=" + encodeURIComponent(id));
+  if (reading !== id) return;
+  show(trail(outer(id)), element("h2", {}, group.label),
+    element("div", { className: "actions" },
+      (views.group !== id || mode === "list" || mode === "flow") && button("Open", () => views.enter(id)),
+      group.key && button("About this file", guard(() => itemPanel(group.key))),
+      button("Show on the map", guard(async () => {
+        stop();
+        await setMode("map");
+        await openGroup(id);
+      }))),
+    quiet(facts(group) + "."), group.about && element("p", {}, group.about),
+    element("h3", {}, "Inside"), ...listOf(inside, (b) => views.choose(b)), more > 0 && quiet(number(more, "more", "more") + "."));
+}
+
 async function itemPanel(key) {
+  reading = key;
   const item = await ask("/api/item?key=" + encodeURIComponent(key));
-  if (flow || selected !== bubbleOf(key)) return; // something else was chosen meanwhile
-  const isFile = item.kind === "file";
+  if (reading !== key) return; // something else was chosen meanwhile
+  const isFile = item.kind === "file", name = item.name || item.path;
+  const prose = item.kind === "section" || isFile && /\.(md|markdown|txt)$/i.test(item.path);
   const code = item.code.map((text, i) => {
     const line = element("span", {}, text);
     line.dataset.line = (item.line || 1) + i;
     return line;
   });
-  show(trail(isFile ? outer("file:" + item.path) : "file:" + item.path), element("h2", {}, item.name || item.path),
+  const used = item.related.some((r) => ["Called by", "Imported by", "Extended by", "Mentioned in"].includes(r.title));
+  show(trail(isFile ? outer("file:" + item.path) : "file:" + item.path), element("h2", {}, name),
     quiet(item.kind + (item.line ? ", line " + item.line : "") + (item.entry ? ", can start here (" + item.entry + ")" : "")),
     element("div", { className: "actions" },
-      item.related.some((r) => r.title === "Calls") && button("Play what it runs", () => play(key, item.name || item.path)),
-      button("Show in picture", () => lookAt(bubbleOf(key)))),
+      item.related.some((r) => r.title === "Calls") && button("Play what it runs", () => play(key, name)),
+      used && button("What could break", () => breaks(key, name)),
+      button("Show on the map", () => find(key))),
     item.doc && element("p", {}, item.doc),
     ...item.related.flatMap((r) => [
       element("h3", {}, r.title + " (" + r.items.length + (r.more ? "+" : "") + ")"), ...r.items.map((t) => row(t)),
     ]),
-    code.length > 0 && element("h3", {}, item.kind === "section" ? "Text" : "Code"),
-    code.length > 0 && element("pre", { tabIndex: 0 }, ...code),
+    code.length > 0 && element("h3", {}, prose ? "Text" : "Code"),
+    code.length > 0 && element("pre", { tabIndex: 0, className: prose ? "prose" : "" }, ...code),
     item.codeMore > 0 && quiet(number(item.codeMore, "more line", "more lines") + " in " + item.path));
 }
 
+/* What could break */
+
+const breaks = guard(async (key, name) => {
+  const { items, more } = await ask("/api/impact?key=" + encodeURIComponent(key));
+  stop();
+  impact = { key, far: new Map(items.map((t) => [t.key, t.distance])) };
+  reveal = [key, ...impact.far.keys()];
+  selected = "";
+  if (mode !== "map") await setMode("map");
+  await load();
+  map.fit([...map.marks.near].map((id) => map.nodes.get(id)).filter(Boolean));
+  reading = "";
+  const titles = ["", "Uses it directly", "One step further", "Two steps further", "Three steps further"];
+  show(element("h2", {}, "If " + name + " changes"),
+    quiet(number(items.length, "place", "places") + (more ? " or more" : "") + " could be affected, as far as kadi can see from the code and documents. Stronger colour means closer."),
+    element("div", { className: "actions" }, button("Done", () => { stop(); find(key); })),
+    ...[1, 2, 3, 4].flatMap((d) => {
+      const list = items.filter((t) => t.distance === d);
+      return list.length ? [element("h3", {}, titles[d] + " (" + list.length + ")"), ...list.slice(0, 100).map((t) => row(t)),
+        list.length > 100 && quiet(number(list.length - 100, "more", "more") + ".")] : [];
+    }));
+});
+
 /* Playing a flow */
 
-const timing = { deferred: "at the end", concurrent: "at the same time", callback: "only if called back" };
-
 const play = guard(async (key, name) => {
-  const answer = await ask("/api/flow?key=" + encodeURIComponent(key));
-  if (answer.steps.length === 0) return say("It only calls code outside this folder.");
-  reveal = [key, ...answer.steps.map((s) => s.key)];
-  await load();
-  const rows = answer.steps.map((s, i) => {
-    const notes = [timing[s.timing], s.loop && "repeats", s.condition && "if: " + s.condition,
-      s.guess && s.timing !== "callback" && "a guess", s.repeated && "its steps are shown above"].filter(Boolean).join("; ");
-    const r = row(s, { right: String(i + 1), under: notes || undefined, onclick: () => { pause(); go(i); } });
-    r.style.paddingLeft = 6 + 12 * (s.depth - 1) + "px";
-    return r;
-  });
-  const buttons = {
-    back: button("Back", () => { pause(); go(flow.at - 1); }),
-    run: button("Pause", () => (flow.timer ? pause() : run())),
-    next: button("Next", () => { pause(); go(flow.at + 1); }),
-  };
-  flow = { key, steps: answer.steps, at: -1, timer: 0, rows, buttons };
-  show(element("h2", {}, "What " + name + " runs"),
-    quiet("In the order the code says. Steps with a condition may not run."),
-    element("div", { className: "actions" }, buttons.back, buttons.run, buttons.next, button("Done", () => find(key))),
-    ...rows,
-    answer.hidden > 0 && quiet(number(answer.hidden, "call", "calls") + " to libraries or unknown code are not shown."),
-    answer.more && quiet("There is more. Play one of these functions to go deeper."));
-  move(wholePicture);
+  const { steps, hidden, more } = await ask("/api/flow?key=" + encodeURIComponent(key));
+  if (steps.length === 0) return say("It only calls code outside this folder.");
+  stop();
+  flow = { key, name, steps, hidden, more, at: -1, timer: 0 };
+  await setMode("flow");
+  await itemPanel(key);
   go(-1);
-  run();
 });
+
+// showFlow brings every step on the map.
+async function showFlow() {
+  reveal = [flow.key, ...flow.steps.map((s) => s.key)];
+  await load();
+  map.fit([...new Set(reveal.map(bubbleOf))].map((id) => map.nodes.get(id)).filter(Boolean));
+}
+
+// player shows the buttons for the flow, under the map or the steps.
+function player() {
+  const box = $("player");
+  box.hidden = !flow || mode !== "map" && mode !== "flow";
+  if (box.hidden) return;
+  const step = flow.steps[flow.at];
+  const back = button("Back", () => { pause(); go(flow.at - 1); }), next = button("Next", () => { pause(); go(flow.at + 1); });
+  back.disabled = flow.at < 0;
+  next.disabled = flow.at === flow.steps.length - 1;
+  const held = box.contains(document.activeElement) ? [...box.querySelectorAll("button")].indexOf(document.activeElement) : -1;
+  box.replaceChildren(back, button(flow.timer ? "Pause" : "Play", () => (flow.timer ? pause() : run())), next,
+    element("span", { title: step?.name || flow.name }, step ? flow.at + 1 + " of " + flow.steps.length + ": " + (step.name || step.path) : "Start: " + flow.name),
+    mode === "map" ? button("Show the steps", guard(() => setMode("flow"))) : button("Show on the map", guard(() => setMode("map"))),
+    button("Done", guard(async () => { const { key } = flow; stop(); if (mode === "flow") await views.show("flow"); else await find(key); })));
+  if (held >= 0) box.querySelectorAll("button")[held]?.focus();
+}
 
 // go shows one step of the flow; -1 is the start.
 function go(at) {
   flow.at = at;
-  flow.rows.forEach((r, i) => r.classList.toggle("now", i === at));
-  flow.buttons.back.disabled = at < 0;
-  flow.buttons.next.disabled = at === flow.steps.length - 1;
-  flow.rows[at]?.scrollIntoView({ block: "nearest" });
+  player();
   mark();
-  // Move the picture only if the step is out of sight.
-  const place = graph.getNodeAttributes(bubbleOf(at < 0 ? flow.key : flow.steps[at].key));
-  const { x, y } = renderer.graphToViewport(place), { width, height } = renderer.getDimensions();
-  if (at >= 0 && (x < 40 || y < 40 || x > width - 40 || y > height - 40)) {
-    const target = renderer.graphToFramedGraph(place);
-    move({ x: target.x, y: target.y });
-  }
+  if (mode === "flow") return $("board").querySelector(`[data-step="${at}"]`)?.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  // Move the map only if the step is out of sight.
+  const id = bubbleOf(at < 0 ? flow.key : flow.steps[at].key);
+  if (at >= 0 && !map.sees(id)) map.lookAt(id);
 }
 
 function run() {
   if (flow.at === flow.steps.length - 1) go(-1);
   flow.timer = setInterval(() => {
+    if (mode !== "map" && mode !== "flow") return pause();
+    if (flow.at + 1 === flow.steps.length - 1) pause();
     go(flow.at + 1);
-    if (flow.at === flow.steps.length - 1) pause();
   }, 1400);
-  flow.buttons.run.textContent = "Pause";
+  player();
 }
 
 function pause() {
   clearInterval(flow.timer);
   flow.timer = 0;
-  flow.buttons.run.textContent = "Play";
+  player();
 }
 
+// stop ends the flow and the impact.
 function stop() {
-  if (flow) pause();
-  flow = null;
+  if (flow) clearInterval(flow.timer);
+  flow = impact = null;
+  player();
 }
 
 /* Searching */
@@ -422,7 +433,7 @@ const search = guard(async () => {
   if (!text) { $("results").hidden = true; return; }
   const found = await ask("/api/search?q=" + encodeURIComponent(text));
   if (mine !== searches) return;
-  $("results").replaceChildren(...(found.length ? found.map((t) => row(t)) : [quiet("Nothing found.")]));
+  $("results").replaceChildren(...(found.length ? found.map((t) => row(t, { onclick: () => { stop(); pick(t.key); } })) : [quiet("Nothing found.")]));
   $("results").hidden = false;
 });
 $("query").addEventListener("input", () => {
@@ -436,23 +447,84 @@ $("query").addEventListener("keydown", async (e) => {
   await search();
   $("results").querySelector("button")?.focus();
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("results").hidden = true; });
-document.addEventListener("pointerdown", (e) => { if (!$("find").contains(e.target)) $("results").hidden = true; });
+
+/* Keys and buttons */
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { $("results").hidden = true; $("look").open = false; }
+  if (e.ctrlKey || e.altKey || e.metaKey || !$("welcome").hidden || e.target.closest("input, textarea, select")) return;
+  const view = $("views").children[Number(e.key) - 1];
+  if (view) view.click();
+  else if (e.key === "/") { $("query").focus(); e.preventDefault(); }
+  else if (e.key.toLowerCase() === "f" && mode === "map") map.fit();
+});
+document.addEventListener("pointerdown", (e) => {
+  if (!$("find").contains(e.target)) $("results").hidden = true;
+  if (!$("look").contains(e.target)) $("look").open = false;
+});
+for (const b of $("views").children) b.addEventListener("click", guard(() => setMode(b.dataset.view)));
+for (const b of $("detail").children) {
+  b.addEventListener("click", guard(async () => {
+    stop();
+    detail = b.dataset.detail;
+    open = null; reveal = []; selected = "";
+    await load({ level: detail });
+    map.fit();
+    overview();
+  }));
+}
+$("closer").addEventListener("click", () => map.zoom(1.4));
+$("further").addEventListener("click", () => map.zoom(1 / 1.4));
+$("fit").addEventListener("click", () => map.fit());
+
+function applyLook() {
+  map.settings = { lines: Number(choices.lines), by: choices.by };
+  map.recolor();
+  for (const name of ["theme", "lines", "text", "by"]) $(name).value = choices[name];
+}
+for (const name of ["theme", "lines", "text", "by"]) {
+  $(name).addEventListener("change", guard(async () => {
+    choices.save(name, $(name).value);
+    applyLook();
+    if (name === "lines" && mode === "layers") await views.show(mode);
+  }));
+}
+for (const query of ["(prefers-color-scheme: light)", "(prefers-contrast: more)"]) {
+  matchMedia(query).addEventListener("change", () => { choices.apply(); applyLook(); });
+}
 
 /* Starting */
 
+map.onchoose = choose;
+map.oncircle = (id) => {
+  if (flow || impact) return;
+  selected = id;
+  mark();
+  groupPanel(id);
+};
+map.onempty = () => {
+  if (flow) return; // Done ends it
+  stop();
+  selected = "";
+  mark();
+  overview();
+};
+map.start($("picture").firstElementChild);
+applyLook();
+
 const restart = guard(async () => {
   stop();
-  open = null; reveal = []; selected = "";
-  await load(true);
+  open = null; reveal = []; selected = ""; detail = "folders";
+  views.group = "folder:";
+  await load({ fresh: true });
+  map.fit(null, true);
   overview();
-  if (renderer) move(wholePicture);
+  await setMode(mode);
 });
 $("reset").addEventListener("click", guard(async () => {
   if (desk.on) await desk.update();
   await restart();
 }));
-$("fit").addEventListener("click", () => { if (renderer) move(wholePicture); });
 
 // The address holds a code that works once. It is swapped for a token that this
 // tab keeps, so that the page can be reloaded.

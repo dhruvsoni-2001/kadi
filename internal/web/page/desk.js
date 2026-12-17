@@ -87,8 +87,7 @@ const desk = {
     this.bar();
     await restart();
     if (opened.known && (await this.update())) { // it changed since the last time
-      await load(true);
-      if (!selected) overview();
+      await restart();
     }
   },
 
@@ -133,7 +132,8 @@ const desk = {
     $("screens").append(t.box);
     t.screen = new Terminal({
       fontFamily: "'Cascadia Mono', Consolas, monospace", fontSize: 13, scrollback: 5000, allowProposedApi: false,
-      theme: { background: "#101114", foreground: "#efefef", cursor: "#efefef", selectionBackground: "#3d5a80" },
+      minimumContrastRatio: 4.5, // also for grey text, on a dim screen
+      theme: { background: "#0e1014", foreground: "#f6f7f9", cursor: "#f6f7f9", selectionBackground: "#3d5a80" },
     });
     t.fit = new FitAddon.FitAddon();
     t.screen.loadAddon(t.fit);

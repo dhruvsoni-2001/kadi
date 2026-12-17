@@ -6,9 +6,9 @@ import (
 	"fmt"
 )
 
-// Snapshot is the whole graph at one moment, without the texts of its nodes.
+// Snapshot is the whole graph at one moment, with only the start of each text.
 type Snapshot struct {
-	Nodes []Node // in the order of their keys, without Signature and Doc
+	Nodes []Node // in the order of their keys; Doc is cut short and Signature empty
 	Links []Link
 }
 
@@ -26,7 +26,7 @@ func (s *Store) Snapshot(ctx context.Context) (Snapshot, error) {
 	var graph Snapshot
 	err := s.view(ctx, func(tx *sql.Tx) error {
 		position := map[int64]int{}
-		rows, err := tx.QueryContext(ctx, `SELECT n.id, n.key, n.kind, n.name, n.qualified_name, n.start_line, n.end_line, n.entry, f.repo, f.path
+		rows, err := tx.QueryContext(ctx, `SELECT n.id, n.key, n.kind, n.name, n.qualified_name, n.start_line, n.end_line, n.entry, substr(n.doc, 1, 200), f.repo, f.path
 			FROM nodes n JOIN files f ON f.id = n.file_id ORDER BY n.key`)
 		if err != nil {
 			return err
@@ -35,7 +35,7 @@ func (s *Store) Snapshot(ctx context.Context) (Snapshot, error) {
 		for rows.Next() {
 			var id int64
 			var n Node
-			if err := rows.Scan(&id, &n.Key, &n.Kind, &n.Name, &n.QualifiedName, &n.StartLine, &n.EndLine, &n.Entry, &n.Repo, &n.Path); err != nil {
+			if err := rows.Scan(&id, &n.Key, &n.Kind, &n.Name, &n.QualifiedName, &n.StartLine, &n.EndLine, &n.Entry, &n.Doc, &n.Repo, &n.Path); err != nil {
 				return err
 			}
 			position[id] = len(graph.Nodes)

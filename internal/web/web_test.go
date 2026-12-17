@@ -102,7 +102,7 @@ func TestView(t *testing.T) {
 				"folder:docs > file:main.py":                   {Other: 2},
 			}},
 	} {
-		v := u.view(tt.open, tt.reveal)
+		v := u.view(tt.open, tt.reveal, false)
 		if got := ids(v); !slices.Equal(got, tt.want) {
 			t.Errorf("%s: shows %q, want %q", tt.name, got, tt.want)
 		}
@@ -110,8 +110,71 @@ func TestView(t *testing.T) {
 			t.Errorf("%s: lines\n%v, want\n%v", tt.name, got, tt.lines)
 		}
 	}
-	if got := u.view(u.start(), nil); len(got.Bubbles) != 5 { // every folder is open
+	if got := u.view(u.start(), nil, false); len(got.Bubbles) != 5 { // every folder is open
 		t.Errorf("the start shows %q", ids(got))
+	}
+}
+
+// TestOtherViews checks what the layers, the sizes and the list are made of.
+func TestOtherViews(t *testing.T) {
+	graph, err := project(t).Store.Snapshot(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := newUniverse(graph)
+	if got, want := u.groups(false), []string{"folder:app", "folder:app/db", "folder:docs"}; !sameItems(got, want) {
+		t.Errorf("folders %q, want %q", got, want)
+	}
+	if got, want := u.groups(true), []string{"folder:app", "folder:app/db", "folder:docs", "file:main.py", "file:app/users.py", "file:app/db/old.py", "file:docs/guide.md"}; !sameItems(got, want) {
+		t.Errorf("groups %q, want %q", got, want)
+	}
+
+	in, ok := u.inside("folder:")
+	if !ok || len(in.Bubbles) != 3 {
+		t.Fatalf("the outer folder has %d things", len(in.Bubbles))
+	}
+	got := lines(View{Lines: in.Lines})
+	if want := map[string]Line{"file:main.py > folder:app": {Calls: 1, Imports: 1}, "folder:docs > file:main.py": {Other: 2}}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("links %v, want %v", got, want)
+	}
+	for _, b := range in.Bubbles {
+		if b.ID == "file:main.py" && (b.Length != 11 || b.Users != 2 || b.Uses != 4 || b.Items != 2) {
+			t.Errorf("main.py has %d lines, %d users, %d links and %d items", b.Length, b.Users, b.Uses, b.Items)
+		}
+	}
+	// main.py and what it defines; links to other files don't count here.
+	if in, ok = u.inside("file:main.py"); !ok || len(in.Bubbles) != 3 || len(in.Lines) != 3 {
+		t.Errorf("main.py has %d things and %d links", len(in.Bubbles), len(in.Lines))
+	}
+	if _, ok = u.inside("folder:nothing"); ok {
+		t.Error("a missing folder was found")
+	}
+
+	found, total := u.list("function", "name", 2)
+	if total != 4 || len(found) != 2 || found[0].Label != "find" || found[1].Label != "greet" || found[0].Parent != "file:app/users.py" {
+		t.Errorf("the list has %d of %d: %v", len(found), total, found)
+	}
+	if found, _ = u.list("", "length", 1); found[0].ID != "file:main.py" {
+		t.Errorf("the longest is %s", found[0].ID)
+	}
+}
+
+func sameItems(a, b []string) bool {
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b)
+}
+
+func TestAbout(t *testing.T) {
+	for _, tt := range []struct{ kind, doc, want string }{
+		{"function", "find looks\nfor a user. It is slow.", "find looks for a user"},
+		{"section", "## Name\n\nAll about it.", "All about it."},
+		{"function", strings.Repeat("\u00e9", 200), strings.Repeat("\u00e9", 110) + "\u2026"},
+		{"function", "", ""},
+	} {
+		if got := about(store.Node{Kind: tt.kind, Name: "Name", Doc: tt.doc}); got != tt.want {
+			t.Errorf("about %q is %q, want %q", tt.doc, got, tt.want)
+		}
 	}
 }
 
@@ -134,7 +197,7 @@ func TestViewLimits(t *testing.T) {
 	}
 	u := newUniverse(graph)
 	reveal := "d19/f199.go#f"
-	v := u.view(open, []string{reveal})
+	v := u.view(open, []string{reveal}, false)
 	if len(v.Bubbles) > maxBubbles+100 || len(v.Lines) > maxLines {
 		t.Errorf("%d bubbles and %d lines", len(v.Bubbles), len(v.Lines))
 	}
@@ -153,7 +216,7 @@ func TestViewLimits(t *testing.T) {
 	if items < 4000 {
 		t.Errorf("the picture stands for %d functions, want all 4000", items)
 	}
-	if v := u.view([]string{"folder:d00"}, nil); len(v.Bubbles) != 19+maxChildren+1 {
+	if v := u.view([]string{"folder:d00"}, nil, false); len(v.Bubbles) != 19+maxChildren+1 {
 		t.Errorf("a large folder shows %d bubbles", len(v.Bubbles))
 	}
 }
@@ -206,11 +269,12 @@ func TestServer(t *testing.T) {
 
 	status, text := send("GET", "", "", "")
 	want("the page needs no token", status, 200, text, "<title>kadi</title>")
-	for _, path := range []string{"app.js", "layout.js", "style.css", "lib/sigma.min.js", "lib/graphology.min.js"} {
+	for _, path := range []string{"app.js", "layout.js", "map.js", "views.js", "theme.js", "style.css"} {
 		status, _ = send("GET", path, "", "")
 		want(path, status, 200, "")
 	}
-	for _, path := range []string{"api/item?key=r:main.py", "api/search?q=login", "api/flow?key=r:main.py"} {
+	for _, path := range []string{"api/item?key=r:main.py", "api/search?q=login", "api/flow?key=r:main.py",
+		"api/inside?id=folder:", "api/list", "api/impact?key=r:main.py", "api/entries"} {
 		status, text = send("GET", path, "", "")
 		want(path+" without a token", status, 401, text)
 	}
@@ -227,6 +291,18 @@ func TestServer(t *testing.T) {
 
 	status, text = send("POST", "api/view", "{}", "")
 	want("view", status, 200, text, `"name":"shop"`, `"id":"file:app/users.py"`)
+	status, text = send("POST", "api/view", `{"detail":"all"}`, "")
+	want("the whole graph", status, 200, text, `"id":"r:app/users.py#load"`, `"file:docs/guide.md"`)
+	status, text = send("GET", "api/inside?id=folder:app", "", "")
+	want("a folder", status, 200, text, `"id":"file:app/users.py"`, `"id":"folder:app/db"`)
+	status, text = send("GET", "api/inside?id=folder:nothing", "", "")
+	want("a missing folder", status, 404, text)
+	status, text = send("GET", "api/list?kind=function&order=uses", "", "")
+	want("the list", status, 200, text, `"total":4`)
+	status, text = send("GET", "api/impact?key=r:app/users.py%23load", "", "")
+	want("impact", status, 200, text, `"name":"find"`, `"name":"login"`, `"distance":2`)
+	status, text = send("GET", "api/entries", "", "")
+	want("entries", status, 200, text, "[")
 	status, text = send("POST", "api/view", "x", "")
 	want("a broken request", status, 400, text)
 	status, text = send("GET", "api/item?key=r:main.py%23login", "", "")

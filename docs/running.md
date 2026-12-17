@@ -78,7 +78,7 @@ Claude Code, Gemini CLI and OpenCode were tested. Codex and Ollama were not yet.
 - The app shows only agents that are installed, and never changes their own settings. They use your account, ask for permission by their own rules, and can do what they can do in any terminal, such as commits and pull requests.
 - An agent sends what it reads to the company behind it, as always. Kadi itself sends nothing.
 - A terminal keeps running when you open another folder. Closing the window ends the programs in its terminals.
-- **Start view** reads the folder again.
+- **Refresh** reads the folder again.
 - To copy in a terminal, select text and press Ctrl+C. Ctrl+V pastes.
 
 **What the window can reach.** There is no port or address, so no other program or website can open the page. The page can't connect to the internet. The window is drawn by Microsoft's WebView2 Runtime, which is part of Windows 11. It sends Microsoft basic diagnostic data about itself, and [apps can't turn that off](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy). Kadi turns off its crash reports, because they could contain code. If this matters to you, use `kadi view` with a browser that you trust, or block `msedgewebview2.exe` in your firewall.
@@ -95,14 +95,32 @@ kadi view
 
 This opens your browser with a picture of the indexed folder. It works without a model and without internet.
 
-- **Open:** choose a square to open a folder or a file. Circles are functions and document sections, and diamonds are types. Larger means more inside, or more links.
-- **Read:** choose a function to see its comment, its code, what it calls and what calls it.
-- **Play:** "Play what it runs" walks through a function step by step, in running order, with the condition of each step.
-- **Close:** choose a name in the path at the top of the panel, such as `src`.
-- **Search** finds anything, also in closed groups.
-- **Start view** reads the graph again. Run `kadi index` first if the code changed.
+There are five views. Keys 1 to 5 switch between them.
 
-The picture shows at most 1,200 things at once, and 150 from one group. The rest of a group is one grey circle, such as "40 more".
+| View | What it answers |
+|---|---|
+| Map | What is there, and how is it linked? |
+| Layers | What builds on what? Each card uses cards below it |
+| Running order | What runs first, next and last, and under which condition? |
+| Size | Where is most of the code or text, and what is used most? |
+| List | Everything in a table, sorted by name, lines, use or links |
+
+**On the map**
+- **Folders, Files, Everything** choose how much is open. Everything shows every function and document section at once.
+- **Open:** choose a square with a number. An open folder or file is a circle around what is in it. Choose its name at the top of the panel to close it.
+- **Come closer:** scroll to zoom, and drag to move. More names and facts appear as there is room. F shows everything again.
+- **Shapes:** green circles are functions, purple diamonds are types, and orange circles are document sections. Lines have the colour of what they say: calls, imports or mentions. Choose one in the row at the top to hide it.
+
+**For any function or document**
+- Choose it to see its comment, its code or text, and its links.
+- **Play what it runs** walks through it step by step.
+- **What could break** shows everything that uses it, directly or through others, up to four steps away.
+
+**Search** finds anything, also in closed groups. **Refresh** reads the graph again. In the browser, run `kadi index` first if the code changed.
+
+**Look** has light, dark and high contrast themes, stronger lines and larger text. On a dim screen, light or high contrast is easiest to read. In the browser, the choice counts until you close the page, because the address is new each time.
+
+The map shows at most 1,200 things at once, or 6,000 with Everything. The rest of a group is one grey circle, such as "40 more".
 
 **Who can see it.** Only a browser on this computer, while `kadi view` runs. The address works once, so it is useless to anyone who finds it later. Run `kadi view` again for a new one. The page can't change anything, loads nothing from the internet, and shows code with secrets removed. Press Ctrl+C to stop. On a computer without a browser, `kadi view -no-browser` only prints the address.
 

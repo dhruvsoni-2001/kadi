@@ -32,6 +32,9 @@ const (
 	maxResults   = 30
 	flowDepth    = 6
 	maxSteps     = 300
+	maxListed    = 300
+	impactDepth  = 4
+	maxImpact    = 400
 )
 
 //go:embed page
@@ -96,6 +99,7 @@ func NewServer(host string) *Server {
 	s.routes.HandleFunc("POST /api/start", s.start)
 	for pattern, handle := range map[string]func(*http.Request) (any, error){
 		"POST /api/view": s.view, "GET /api/item": s.item, "GET /api/search": s.search, "GET /api/flow": s.flow,
+		"GET /api/inside": s.inside, "GET /api/list": s.list, "GET /api/impact": s.impact, "GET /api/entries": s.entries,
 	} {
 		s.Handle(pattern, func(r *http.Request) (any, error) {
 			s.using.RLock()
@@ -194,27 +198,102 @@ func (s *Server) view(r *http.Request) (any, error) {
 	var ask struct {
 		Open   []string `json:"open"` // null: choose for me
 		Reveal []string `json:"reveal"`
-		Fresh  bool     `json:"fresh"` // read the graph again
+		Detail string   `json:"detail"` // "folders", "files" or "all": open these too
+		Whole  bool     `json:"whole"`  // keep showing as much as with "all"
+		Fresh  bool     `json:"fresh"`  // read the graph again
 	}
 	if err := json.NewDecoder(r.Body).Decode(&ask); err != nil {
 		return nil, ErrRequest
 	}
+	u, err := s.whole(r.Context(), ask.Fresh)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case ask.Detail == "files" || ask.Detail == "all":
+		ask.Open = append(ask.Open, u.groups(ask.Detail == "all")...)
+	case ask.Open == nil:
+		ask.Open = u.start()
+	}
+	return struct {
+		Name  string `json:"name"`
+		Items int    `json:"items"` // in the whole graph
+		View
+	}{s.name, u.places[0].bubble.Items, u.view(ask.Open, ask.Reveal, ask.Whole || ask.Detail == "all")}, nil
+}
+
+// whole returns the graph as a tree of folders. It is read once, or again with
+// fresh, and not changed after that.
+func (s *Server) whole(ctx context.Context, fresh bool) (*universe, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.universe == nil || ask.Fresh {
-		graph, err := s.engine.Store.Snapshot(r.Context())
+	if s.universe == nil || fresh {
+		graph, err := s.engine.Store.Snapshot(ctx)
 		if err != nil {
 			return nil, err
 		}
 		s.universe = newUniverse(graph)
 	}
-	if ask.Open == nil {
-		ask.Open = s.universe.start()
+	return s.universe, nil
+}
+
+func (s *Server) inside(r *http.Request) (any, error) {
+	u, err := s.whole(r.Context(), false)
+	if err != nil {
+		return nil, err
 	}
+	in, ok := u.inside(r.FormValue("id"))
+	if !ok {
+		return nil, store.ErrNotFound
+	}
+	return in, nil
+}
+
+func (s *Server) list(r *http.Request) (any, error) {
+	u, err := s.whole(r.Context(), false)
+	if err != nil {
+		return nil, err
+	}
+	found, total := u.list(r.FormValue("kind"), r.FormValue("order"), maxListed)
 	return struct {
-		Name string `json:"name"`
-		View
-	}{s.name, s.universe.view(ask.Open, ask.Reveal)}, nil
+		Items []Bubble `json:"items"`
+		Total int      `json:"total"`
+	}{found, total}, nil
+}
+
+// impact returns what uses a node, directly or through others: what could break
+// if it changes.
+func (s *Server) impact(r *http.Request) (any, error) {
+	found, more, err := s.engine.Store.Reach(r.Context(), r.FormValue("key"), store.In, impactDepth, maxImpact,
+		store.Calls, store.Imports, "EXTENDS", "MENTIONS")
+	if err != nil {
+		return nil, err
+	}
+	type reached struct {
+		thing
+		Distance int `json:"distance"`
+	}
+	answer := struct {
+		Items []reached `json:"items"`
+		More  bool      `json:"more"`
+	}{Items: []reached{}, More: more}
+	for _, f := range found {
+		answer.Items = append(answer.Items, reached{newThing(f.Node), f.Distance})
+	}
+	return answer, nil
+}
+
+// entries returns where programs start.
+func (s *Server) entries(r *http.Request) (any, error) {
+	nodes, err := s.engine.Store.EntryPoints(r.Context(), "")
+	if err != nil {
+		return nil, err
+	}
+	found := []thing{}
+	for _, n := range nodes[:min(len(nodes), maxListed)] {
+		found = append(found, newThing(n))
+	}
+	return found, nil
 }
 
 // thing is a node as the page sees it.

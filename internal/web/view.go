@@ -17,6 +17,10 @@ const (
 	maxLines    = 5000
 	startMin    = 25 // open groups at the start until this many bubbles show
 	startMax    = 80
+
+	// With every group open, the user wants to see everything there is.
+	maxUniverse         = 6000
+	maxUniverseChildren = 400
 )
 
 // Bubble is one thing in the picture: a group, or a node inside an open file.
@@ -28,9 +32,12 @@ type Bubble struct {
 	Parent string `json:"parent"` // the open group it is in
 	Key    string `json:"key,omitempty"`
 	Entry  string `json:"entry,omitempty"`
-	Items  int    `json:"items"` // nodes inside, not counting files
-	Uses   int    `json:"uses"`  // links from and to other places
-	Group  bool   `json:"group"` // it can be opened
+	Items  int    `json:"items"`           // nodes inside, not counting files
+	Uses   int    `json:"uses"`            // links from and to other places
+	Users  int    `json:"users"`           // links to it from other places
+	Length int    `json:"length"`          // lines of text
+	About  string `json:"about,omitempty"` // what its comment says first
+	Group  bool   `json:"group"`           // it can be opened
 }
 
 // Line joins two bubbles. It stands for every link between what is inside them.
@@ -89,7 +96,11 @@ func newUniverse(graph store.Snapshot) *universe {
 	for i, n := range graph.Nodes {
 		file := u.byID["file:"+n.Path]
 		if n.Kind == "file" {
-			u.places[file].bubble.Key, u.places[file].bubble.Entry = n.Key, n.Entry
+			b := &u.places[file].bubble
+			b.Key, b.Entry, b.About = n.Key, n.Entry, about(n)
+			for p := file; p >= 0; p = u.places[p].parent {
+				u.places[p].bubble.Length += n.EndLine
+			}
 			at[i] = file
 			continue
 		}
@@ -97,7 +108,8 @@ func newUniverse(graph store.Snapshot) *universe {
 		if n.Kind == "section" {
 			label = n.Name // the full one repeats every heading above it
 		}
-		at[i] = u.add(file, Bubble{ID: n.Key, Key: n.Key, Label: label, Kind: n.Kind, Path: n.Path, Entry: n.Entry})
+		at[i] = u.add(file, Bubble{ID: n.Key, Key: n.Key, Label: label, Kind: n.Kind, Path: n.Path, Entry: n.Entry,
+			Length: n.EndLine - n.StartLine + 1, About: about(n)})
 		u.places[file].bubble.Group = true
 		for p := file; p >= 0; p = u.places[p].parent {
 			u.places[p].bubble.Items++
@@ -119,10 +131,14 @@ func newUniverse(graph store.Snapshot) *universe {
 		}
 		u.links = append(u.links, l)
 		if l.Relation != defines {
-			for _, end := range []int{l.From, l.To} {
-				for p := end; p > 0; p = u.places[p].parent {
-					u.places[p].bubble.Uses += l.Count
-				}
+			// A link inside a group is not a link to another place.
+			around := u.around(l.From, l.To)
+			for p := l.From; p != around; p = u.places[p].parent {
+				u.places[p].bubble.Uses += l.Count
+			}
+			for p := l.To; p != around; p = u.places[p].parent {
+				u.places[p].bubble.Uses += l.Count
+				u.places[p].bubble.Users += l.Count
 			}
 		}
 	}
@@ -138,6 +154,18 @@ func newUniverse(graph store.Snapshot) *universe {
 // defines links a file or a class to what is in it.
 const defines = store.Relation("DEFINES")
 
+// around returns the smallest group with both places in it.
+func (u *universe) around(a, b int) int {
+	for a != b { // parents come before their children
+		if a > b {
+			a = u.places[a].parent
+		} else {
+			b = u.places[b].parent
+		}
+	}
+	return a
+}
+
 func (u *universe) add(parent int, b Bubble) int {
 	i := len(u.places)
 	u.places = append(u.places, place{bubble: b, parent: parent})
@@ -146,6 +174,32 @@ func (u *universe) add(parent int, b Bubble) int {
 		u.places[parent].children = append(u.places[parent].children, i)
 	}
 	return i
+}
+
+// about returns the first sentence of the comment on a node.
+func about(n store.Node) string {
+	text := strings.Join(strings.Fields(n.Doc), " ")
+	if n.Kind == "section" { // its text starts with its own heading
+		text = strings.TrimSpace(strings.TrimPrefix(strings.TrimLeft(text, "# "), n.Name))
+	}
+	if i := strings.Index(text, ". "); i > 0 {
+		text = text[:i]
+	}
+	if r := []rune(text); len(r) > 110 {
+		text = string(r[:110]) + "\u2026"
+	}
+	return text
+}
+
+// groups returns every folder, and with files every file too.
+func (u *universe) groups(files bool) []string {
+	list := []string{}
+	for _, p := range u.places[1:] {
+		if p.bubble.Group && (files || p.bubble.Kind == "folder") {
+			list = append(list, p.bubble.ID)
+		}
+	}
+	return list
 }
 
 // start returns the groups to open first: the largest folders, until there is
@@ -173,8 +227,13 @@ func (u *universe) start() []string {
 }
 
 // view draws the graph with the groups in open opened. The nodes in reveal show
-// too, with the groups around them opened as far as needed.
-func (u *universe) view(open, reveal []string) View {
+// too, with the groups around them opened as far as needed. With whole, it draws
+// more of them.
+func (u *universe) view(open, reveal []string, whole bool) View {
+	most, mostChildren := maxBubbles, maxChildren
+	if whole {
+		most, mostChildren = maxUniverse, maxUniverseChildren
+	}
 	opened := map[int]bool{0: true} // false: only for what is revealed in it
 	revealed := map[int]bool{}
 	for _, key := range reveal {
@@ -209,7 +268,7 @@ func (u *universe) view(open, reveal []string) View {
 	for queue := []int{0}; len(queue) > 0; queue = queue[1:] {
 		p := queue[0]
 		expanded[p] = true
-		room := maxChildren
+		room := mostChildren
 		if !opened[p] && u.places[p].bubble.Kind == "file" {
 			room = 0
 		}
@@ -217,7 +276,7 @@ func (u *universe) view(open, reveal []string) View {
 		for _, c := range u.places[p].children {
 			_, isOpen := opened[c]
 			switch {
-			case !revealed[c] && (room == 0 || len(v.Bubbles)+len(queue) >= maxBubbles):
+			case !revealed[c] && (room == 0 || len(v.Bubbles)+len(queue) >= most):
 				rest = append(rest, c)
 			case isOpen:
 				queue = append(queue, c)
@@ -249,6 +308,16 @@ func (u *universe) view(open, reveal []string) View {
 		}
 	}
 
+	v.Lines = u.join(shown, v.Bubbles)
+	if len(v.Lines) > maxLines {
+		v.Lines, v.Cut = v.Lines[:maxLines], true
+	}
+	return v
+}
+
+// join draws the links between bubbles, the heaviest first. shown says which
+// bubble stands for a place, or -1.
+func (u *universe) join(shown []int, bubbles []Bubble) []Line {
 	lines := map[[2]int]*Line{}
 	for _, l := range u.links {
 		from, to := shown[l.From], shown[l.To]
@@ -257,7 +326,7 @@ func (u *universe) view(open, reveal []string) View {
 		}
 		line := lines[[2]int{from, to}]
 		if line == nil {
-			line = &Line{From: v.Bubbles[from].ID, To: v.Bubbles[to].ID}
+			line = &Line{From: bubbles[from].ID, To: bubbles[to].ID}
 			lines[[2]int{from, to}] = line
 		}
 		switch l.Relation {
@@ -271,15 +340,81 @@ func (u *universe) view(open, reveal []string) View {
 			line.Other += l.Count
 		}
 	}
+	list := make([]Line, 0, len(lines))
 	for _, line := range lines {
-		v.Lines = append(v.Lines, *line)
+		list = append(list, *line)
 	}
 	weight := func(l Line) int { return l.Calls + l.Imports + l.Other }
-	slices.SortFunc(v.Lines, func(a, b Line) int {
+	slices.SortFunc(list, func(a, b Line) int {
 		return cmp.Or(cmp.Compare(weight(b), weight(a)), strings.Compare(a.From, b.From), strings.Compare(a.To, b.To))
 	})
-	if len(v.Lines) > maxLines {
-		v.Lines, v.Cut = v.Lines[:maxLines], true
+	return list
+}
+
+// Inside is a group with what is directly in it. Links deeper inside count for
+// the bubble around them.
+type Inside struct {
+	Group   Bubble   `json:"group"`
+	Bubbles []Bubble `json:"bubbles"`
+	Lines   []Line   `json:"lines"`
+	More    int      `json:"more"` // bubbles left out
+}
+
+func (u *universe) inside(id string) (Inside, bool) {
+	group, ok := u.byID[id]
+	if !ok {
+		return Inside{}, false
 	}
-	return v
+	in := Inside{Group: u.places[group].bubble, Bubbles: []Bubble{}, Lines: []Line{}}
+	children := u.places[group].children
+	if len(children) > maxChildren {
+		in.More = len(children) - maxChildren
+		children = children[:maxChildren]
+	}
+	shown := make([]int, len(u.places))
+	for i := range shown {
+		shown[i] = -1
+	}
+	for _, c := range children {
+		shown[c] = len(in.Bubbles)
+		b := u.places[c].bubble
+		b.Parent = id
+		in.Bubbles = append(in.Bubbles, b)
+	}
+	for i, p := range u.places { // parents come first
+		if shown[i] < 0 && p.parent >= 0 && p.parent != group {
+			shown[i] = shown[p.parent]
+		}
+	}
+	in.Lines = u.join(shown, in.Bubbles)
+	return in, true
+}
+
+// list returns the bubbles of one kind, or of all with "", largest first.
+func (u *universe) list(kind, order string, most int) (found []Bubble, total int) {
+	found = []Bubble{}
+	for i, p := range u.places {
+		if b := p.bubble; i > 0 && (kind == "" || kind == b.Kind) {
+			b.Parent = u.places[p.parent].bubble.ID
+			found = append(found, b)
+		}
+	}
+	value := func(b Bubble) int {
+		switch order {
+		case "users":
+			return b.Users
+		case "length":
+			return b.Length
+		case "items":
+			return b.Items
+		}
+		return b.Uses
+	}
+	slices.SortFunc(found, func(a, b Bubble) int {
+		if order == "name" {
+			return cmp.Or(strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)), strings.Compare(a.ID, b.ID))
+		}
+		return cmp.Or(cmp.Compare(value(b), value(a)), strings.Compare(a.ID, b.ID))
+	})
+	return found[:min(len(found), most)], len(found)
 }

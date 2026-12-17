@@ -6,7 +6,8 @@ Notable changes to kadi, newest first.
 
 ### Added
 - A desktop app for 64-bit Windows: double-click `kadi.exe` or run `kadi app`. It opens folders, shows the graph, and runs Claude Code, Codex, Gemini CLI, OpenCode, Ollama or a shell in terminals, with the agents already connected to kadi.
-- `kadi view` shows the graph in the browser: open folders and files, read code, search, and play what a function runs step by step.
+- `kadi view` shows the graph in the browser, in five views: a map, layers, running order, size and a list. The map opens folders, files or everything at once, and shows what could break if something changes.
+- Light, dark and high contrast themes, stronger lines and larger text.
 - Search by meaning, with a small model that runs inside kadi. `kadi model install` downloads it, and `kadi model add` takes it from a folder. Without a model, search matches words as before.
 - Search ignores filler words such as "the" and "how", and is faster when limited to some kinds.
 - Minified JavaScript (`.min.js`) is listed but not read.

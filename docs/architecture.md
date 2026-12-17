@@ -38,7 +38,7 @@ Redaction of secrets and personal data
 | Local language model | Any OpenAI-compatible endpoint, such as llama.cpp or LM Studio |
 | Agent access | Model Context Protocol over stdio, with the official Go library. HTTP may follow |
 | Desktop app | One window with the web view in it, shown by the WebView2 Runtime that is part of Windows 11. Requests of the page are answered inside the program, without a port. Terminals use the Windows pseudo console and xterm.js |
-| Web view | Sigma.js and Graphology with plain JavaScript, embedded in the binary. No build step, so no Node |
+| Web view | Plain JavaScript that draws on a canvas, embedded in the binary. No library and no build step, so no Node |
 
 ## Data model
 - **Files** are tracked by a hash, which covers the file's nodes and links, so only files with a different result are written again. All code files are read each time, because a change in one can give calls in others a new target.
