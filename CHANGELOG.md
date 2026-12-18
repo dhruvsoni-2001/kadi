@@ -5,11 +5,12 @@ Notable changes to kadi, newest first.
 ## Unreleased
 
 ### Added
+- HTML, CSS and SVG files are read for what they load (scripts, style sheets, images, fonts, `@import`, `url()`) and the pages they link to. Layers and the load order show websites. Addresses on the web are left out, and an address from the top of the site or a folder's `index.html` is marked as a guess.
+- Files that kadi can't read show their number of lines, and appear in Size.
 - The details panel can be hidden with the Details button or the D key, and made wider or narrower by dragging its edge or with the arrow keys on it. Double-click the edge for the usual width. The choice is kept.
 - Folder and file cards in Layers have an Open button. Double-click opens them too.
 
 ### Changed
-- Layers says that kadi can't read links in HTML and CSS files yet, instead of saying they link to nothing.
 - Closing the desktop app while programs still run in its terminals asks in a dialog that matches the app. It names the programs, keeps "Keep working" focused, closes on Esc, and offers "Don't ask again", which Look can turn back on. Closing one terminal asks the same way. If the page can't answer, Windows asks as before.
 
 ## 0.1.0 (2026-12-18)
