@@ -5,6 +5,7 @@ Notable changes to kadi, newest first.
 ## Unreleased
 
 ### Added
+- Back and Forward buttons. Alt+Left, Alt+Right, the mouse's side buttons and the browser's own buttons work too. Going back restores the view, what was open, the choice, the panel and the place on the map.
 - A desktop app for 64-bit Windows: double-click `kadi.exe` or run `kadi app`. It opens folders, shows the graph, and runs Claude Code, Codex, Gemini CLI, OpenCode, Ollama or a shell in terminals, with the agents already connected to kadi.
 - `kadi view` shows the graph in the browser, in five views: a map, layers, running order, size and a list. The map opens folders, files or everything at once, and shows what could break if something changes.
 - Light, dark and high contrast themes, stronger lines and larger text.

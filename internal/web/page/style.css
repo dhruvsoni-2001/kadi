@@ -41,7 +41,9 @@ select { padding: 4px 6px; }
 button:hover:enabled, summary:hover { border-color: var(--text); }
 button:disabled { opacity: .55; cursor: default; }
 :focus-visible { outline: 2px solid var(--strong); outline-offset: 1px; }
-#views, #detail { display: flex; }
+#views, #detail, #steps { display: flex; }
+#steps { gap: 4px; }
+#steps button { padding: 4px 9px; }
 #views button, #detail button { border-radius: 0; margin-left: -1px; }
 #views button:first-child, #detail button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
 #views button:last-child, #detail button:last-child { border-radius: 0 6px 6px 0; }

@@ -414,6 +414,7 @@ const map = {
       this.zoom(Math.exp(-Math.max(-160, Math.min(160, step)) * (e.ctrlKey ? 0.008 : 0.0022)), x, y);
     }, { passive: false });
     canvas.addEventListener("keydown", (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return; // Alt+Left and Alt+Right go back and forward
       const step = 70 / this.camera.k, way = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
       if (way) this.move({ ...this.camera, x: this.camera.x + way[0], y: this.camera.y + way[1] }, true);
       else if (e.key === "+" || e.key === "=") this.zoom(1.25);
