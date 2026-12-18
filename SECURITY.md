@@ -6,4 +6,4 @@ Open this repository's **Security** tab and choose **Report a vulnerability**. O
 
 Details stay private until a fix is available. The fix is then noted in the [changelog](CHANGELOG.md).
 
-Kadi has no releases yet, so only the latest commit is supported.
+Security fixes go into the latest release. Kadi 0.1.0 is the first release; older commits are not supported.
