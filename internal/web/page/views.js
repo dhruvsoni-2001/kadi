@@ -22,6 +22,7 @@ const views = {
       selected = id === "folder:" ? "" : id;
       if (mode === "list" || mode === "flow") await setMode("layers"); else await this.show(mode);
       if (selected) await groupFacts(id); else overview();
+      remember();
     })();
   },
 
@@ -64,6 +65,7 @@ const views = {
       selected = b.id;
       this.mark();
       if (b.group) await groupFacts(b.id); else await itemPanel(b.key);
+      remember();
     })();
   },
 

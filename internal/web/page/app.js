@@ -18,6 +18,7 @@ let bubbles = new Map(); // what is on the map
 let total = 0; // items in the whole graph
 let selected = ""; // the id of a bubble, or of a group
 let reading = ""; // what the panel shows
+let reads = ""; // what kind of panel: "", "group", "facts" or "item"
 let flow = null; // {key, name, steps, hidden, more, at, timer}
 let impact = null; // {key, far: Map of key to distance}
 let asked = 0; // counts pictures, so that a late answer is ignored
@@ -179,6 +180,7 @@ const openGroup = guard(async (id) => {
   await load();
   map.lookAt(id);
   groupPanel(id);
+  remember();
 });
 
 const closeGroup = guard(async (id) => {
@@ -190,6 +192,7 @@ const closeGroup = guard(async (id) => {
   mark();
   if (!map.sees(id)) map.lookAt(id);
   groupPanel(id);
+  remember();
 });
 
 // choose opens a group on the map and selects anything else.
@@ -205,6 +208,7 @@ const choose = guard(async (id) => {
   selected = id;
   mark();
   if (b.key) await itemPanel(b.key); else groupPanel(id);
+  remember();
 });
 
 // find shows a node on the map, where it may not be yet.
@@ -221,6 +225,7 @@ const find = guard(async (key) => {
   mark();
   map.lookAt(selected);
   await itemPanel(key);
+  remember();
 });
 
 // pick reads a node. On the map, it also goes there.
@@ -229,6 +234,7 @@ const pick = guard(async (key) => {
   $("results").hidden = true;
   if (!flow && !impact) { selected = key; mark(); }
   await itemPanel(key);
+  remember();
 });
 
 /* The panel */
@@ -266,7 +272,7 @@ function listOf(list, onclick = (b) => choose(b.id)) {
 }
 
 function overview() {
-  reading = "";
+  reading = ""; reads = "";
   show(element("h2", {}, $("name").textContent), quiet(number(total, "item", "items") + " in this graph: functions, types and document sections."),
     quiet("On the map, choose a square with a number to open it, and anything else to read it. Scroll to come closer: more names and facts appear. Everything opens the whole graph at once."),
     element("h3", {}, "On the map"), ...listOf(bubbles.values(), (b) => (mode === "map" ? choose(b.id) : b.key || b.group ? views.choose(b) : setMode("map"))));
@@ -274,7 +280,7 @@ function overview() {
 
 // groupPanel is about a group on the map.
 function groupPanel(id) {
-  reading = id;
+  reading = id; reads = "group";
   const b = bubbles.get(id), path = id.slice(id.indexOf(":") + 1);
   const inside = [...bubbles.values()].filter((c) => within(c, id));
   const own = inside.find((c) => c.kind === "file" && "file:" + c.path === id);
@@ -282,14 +288,14 @@ function groupPanel(id) {
     element("div", { className: "actions" },
       b ? button("Open", () => openGroup(id)) : button("Close", () => closeGroup(id)),
       own && button("About this file", () => choose(own.id)),
-      button("See its layers", guard(async () => { views.group = id; await setMode("layers"); await groupFacts(id); }))),
+      button("See its layers", guard(async () => { views.group = id; await setMode("layers"); await groupFacts(id); remember(); }))),
     b && quiet(facts(b) + "."), b?.about && element("p", {}, b.about),
     inside.length > 0 && element("h3", {}, "Inside"), ...listOf(inside));
 }
 
 // groupFacts is about a group in one of the other views.
 async function groupFacts(id) {
-  reading = id;
+  reading = id; reads = "facts";
   const { group, bubbles: inside, more } = await ask("/api/inside?id=" + encodeURIComponent(id));
   if (reading !== id) return;
   show(trail(outer(id)), element("h2", {}, group.label),
@@ -306,7 +312,7 @@ async function groupFacts(id) {
 }
 
 async function itemPanel(key) {
-  reading = key;
+  reading = key; reads = "item";
   const item = await ask("/api/item?key=" + encodeURIComponent(key));
   if (reading !== key) return; // something else was chosen meanwhile
   const isFile = item.kind === "file", name = item.name || item.path;
@@ -462,7 +468,7 @@ document.addEventListener("pointerdown", (e) => {
   if (!$("find").contains(e.target)) $("results").hidden = true;
   if (!$("look").contains(e.target)) $("look").open = false;
 });
-for (const b of $("views").children) b.addEventListener("click", guard(() => setMode(b.dataset.view)));
+for (const b of $("views").children) b.addEventListener("click", guard(async () => { await setMode(b.dataset.view); remember(); }));
 for (const b of $("detail").children) {
   b.addEventListener("click", guard(async () => {
     stop();
@@ -471,6 +477,7 @@ for (const b of $("detail").children) {
     await load({ level: detail });
     map.fit();
     overview();
+    remember();
   }));
 }
 $("closer").addEventListener("click", () => map.zoom(1.4));
@@ -493,6 +500,86 @@ for (const query of ["(prefers-color-scheme: light)", "(prefers-contrast: more)"
   matchMedia(query).addEventListener("change", () => { choices.apply(); applyLook(); });
 }
 
+/* Back and forward */
+
+// past keeps the places the user went to. Each one is also an entry in the
+// browser's history, so Alt+Left, Alt+Right, the mouse's side buttons and the
+// browser's own buttons go back and forward too.
+const past = { places: new Map(), order: [], at: -1, next: 1, busy: false };
+
+// here says where the user is: the view, what is open, the choice, the panel
+// and the place on the map.
+function here() {
+  return { mode, detail, open: open && [...open], reveal: [...reveal], selected, reading, reads, group: views.group,
+    camera: { ...(map.moving ? map.moving.to : map.camera) } };
+}
+
+const sameStep = (a, b) => JSON.stringify({ ...a, camera: 0 }) === JSON.stringify({ ...b, camera: 0 });
+
+// remember adds where the user is now. A step that changes only the place on
+// the map updates the last entry instead of adding one.
+function remember() {
+  if (past.busy) return;
+  const now = here(), last = past.places.get(past.order[past.at]);
+  if (last && sameStep(last, now)) { last.camera = now.camera; return; }
+  const id = past.next++;
+  past.order = past.order.slice(0, past.at + 1);
+  past.order.push(id);
+  past.places.set(id, now);
+  past.at = past.order.length - 1;
+  if (past.at === 0) history.replaceState({ kadi: id }, ""); else history.pushState({ kadi: id }, "");
+  arrows();
+}
+
+// forget starts again, for another folder or a fresh graph.
+function forget() {
+  past.places.clear(); past.order = []; past.at = -1;
+}
+
+// settle keeps the place on the map when the user moves it by hand.
+function settle() {
+  const last = past.places.get(past.order[past.at]);
+  if (last && !past.busy) last.camera = { ...map.camera };
+}
+
+function arrows() {
+  $("back").disabled = past.at <= 0;
+  $("forward").disabled = past.at >= past.order.length - 1;
+}
+
+// restore goes back to a place that remember kept.
+const restore = guard(async (p) => {
+  past.busy = true;
+  try {
+    stop();
+    detail = p.detail; open = p.open && [...p.open]; reveal = [...p.reveal]; selected = p.selected; views.group = p.group;
+    await load();
+    await setMode(p.mode);
+    if (p.mode === "map") map.move(p.camera, true);
+    if (p.reads === "item") await itemPanel(p.reading);
+    else if (p.reads === "facts") await groupFacts(p.reading);
+    else if (p.reads === "group" && (bubbles.has(p.reading) || open.includes(p.reading))) groupPanel(p.reading);
+    else overview();
+  } finally {
+    past.busy = false;
+    arrows();
+  }
+});
+
+addEventListener("popstate", (e) => {
+  const id = e.state?.kadi, at = past.order.indexOf(id);
+  if (at < 0) return arrows(); // from an earlier folder
+  settle();
+  past.at = at;
+  arrows();
+  restore(past.places.get(id));
+});
+$("back").addEventListener("click", () => history.back());
+$("forward").addEventListener("click", () => history.forward());
+$("picture").addEventListener("pointerup", settle);
+$("picture").addEventListener("keyup", settle);
+$("picture").addEventListener("wheel", () => { clearTimeout(past.wait); past.wait = setTimeout(settle, 250); }, { passive: true });
+
 /* Starting */
 
 map.onchoose = choose;
@@ -501,6 +588,7 @@ map.oncircle = (id) => {
   selected = id;
   mark();
   groupPanel(id);
+  remember();
 };
 map.onempty = () => {
   if (flow) return; // Done ends it
@@ -508,6 +596,7 @@ map.onempty = () => {
   selected = "";
   mark();
   overview();
+  remember();
 };
 map.start($("picture").firstElementChild);
 applyLook();
@@ -520,6 +609,8 @@ const restart = guard(async () => {
   map.fit(null, true);
   overview();
   await setMode(mode);
+  forget();
+  remember();
 });
 $("reset").addEventListener("click", guard(async () => {
   if (desk.on) await desk.update();
