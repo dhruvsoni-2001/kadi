@@ -4,6 +4,10 @@ Notable changes to kadi, newest first.
 
 ## Unreleased
 
+## 0.1.0 (2026-12-18)
+
+The first release: an encrypted, local knowledge graph of your code and documents, with a browser view, a Windows desktop app and an MCP server for AI agents.
+
 ### Added
 - Back and Forward buttons. Alt+Left, Alt+Right, the mouse's side buttons and the browser's own buttons work too. Going back restores the view, what was open, the choice, the panel and the place on the map.
 - A desktop app for 64-bit Windows: double-click `kadi.exe` or run `kadi app`. It opens folders, shows the graph, and runs Claude Code, Codex, Gemini CLI, OpenCode, Ollama or a shell in terminals, with the agents already connected to kadi.
