@@ -50,6 +50,14 @@ func target(t *testing.T, s *store.Store, key string) (string, bool) {
 	return steps[0].Call.Target, steps[0].Node != nil
 }
 
+func TestMinifiedCodeIsOnlyListed(t *testing.T) {
+	root, s := t.TempDir(), newStore(t)
+	write(t, root, "lib.min.js", "function a(){}function b(){}")
+	if r := index(t, s, root); r.Files != 1 || r.Nodes != 1 || r.Functions != 0 {
+		t.Errorf("%+v", r)
+	}
+}
+
 func TestOnlyChangesAreWritten(t *testing.T) {
 	root, s := t.TempDir(), newStore(t)
 	write(t, root, "go.mod", "module example.com/a\n")

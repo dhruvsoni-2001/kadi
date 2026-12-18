@@ -2,7 +2,7 @@
 
 A local-first knowledge graph engine, written in Go. Kadi will index source code, PDFs, Markdown and tickets into one encrypted graph that people can explore and AI agents can query.
 
-> **Status:** early development. Kadi can index Go, JavaScript, TypeScript and Python code and Markdown documents, and answer questions about them from the command line or for AI agents. There are no releases yet, so build it from source.
+> **Status:** early development. Kadi can index Go, JavaScript, TypeScript and Python code and Markdown documents, and answer questions about them in a desktop app (Windows), in your browser, from the command line or for AI agents. There are no releases yet, so build it from source.
 
 ## Goals
 - **One graph** for code, documents and tickets, linked to each other.
@@ -40,7 +40,7 @@ go build -tags sqlite_fts5 -o bin/kadi ./cmd/kadi
 ./bin/kadi version
 ```
 
-This prints `kadi dev`. To index your own code, follow the [quick start](docs/running.md#quick-start). To let an AI agent use it, see [Connect an AI agent](docs/running.md#connect-an-ai-agent).
+This prints `kadi dev`. On Windows, `.\bin\kadi.exe` without anything after it opens the [desktop app](docs/running.md#the-desktop-app). To index your own code, follow the [quick start](docs/running.md#quick-start). To let an AI agent use it, see [Connect an AI agent](docs/running.md#connect-an-ai-agent).
 
 **Run the tests**
 
@@ -62,9 +62,11 @@ The first run compiles the database and parsers, so it can take several minutes.
 - [Architecture](docs/architecture.md): how the parts fit together
 - [Changelog](CHANGELOG.md): what has changed
 - [Security policy](SECURITY.md): how to report a vulnerability
+- [Contributing](CONTRIBUTING.md): how to build, test and propose a change
+- [Code of conduct](CODE_OF_CONDUCT.md): how we treat each other
 - [AGENTS.md](AGENTS.md): rules for anyone, human or AI, changing the code
 
-Use GitHub Issues for bugs and ideas, but not for security problems.
+Use [GitHub Issues](https://github.com/dhruvsoni-2001/kadi/issues) for bugs and ideas, but not for security problems. See [Contributing](CONTRIBUTING.md) first.
 
 ## Licence
 [Apache License 2.0](LICENSE). Unless you say otherwise, contributions you submit are under the same licence.

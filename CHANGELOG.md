@@ -5,8 +5,13 @@ Notable changes to kadi, newest first.
 ## Unreleased
 
 ### Added
+- Back and Forward buttons. Alt+Left, Alt+Right, the mouse's side buttons and the browser's own buttons work too. Going back restores the view, what was open, the choice, the panel and the place on the map.
+- A desktop app for 64-bit Windows: double-click `kadi.exe` or run `kadi app`. It opens folders, shows the graph, and runs Claude Code, Codex, Gemini CLI, OpenCode, Ollama or a shell in terminals, with the agents already connected to kadi.
+- `kadi view` shows the graph in the browser, in five views: a map, layers, running order, size and a list. The map opens folders, files or everything at once, and shows what could break if something changes.
+- Light, dark and high contrast themes, stronger lines and larger text.
 - Search by meaning, with a small model that runs inside kadi. `kadi model install` downloads it, and `kadi model add` takes it from a folder. Without a model, search matches words as before.
 - Search ignores filler words such as "the" and "how", and is faster when limited to some kinds.
+- Minified JavaScript (`.min.js`) is listed but not read.
 - `kadi serve` answers AI agents through the Model Context Protocol, with five read-only tools, a token limit on every answer and a log of each request. `kadi audit` shows and checks the log.
 - Markdown documents are indexed by section and linked to the files and code they mention.
 - `kadi show` and `kadi overview`.
@@ -17,3 +22,6 @@ Notable changes to kadi, newest first.
 - Project overview, architecture, contributor rules and security policy.
 - Apache License 2.0.
 - Build foundation: Go module, tests proving that SQLCipher, FTS5, sqlite-vec and Tree-sitter work together, and CI for Windows and Linux.
+
+### Fixed
+- The map follows the window size: resizing keeps what was in view in view, a tall or narrow window gets a layout made for it, and the header, panels and legend fit small widths.

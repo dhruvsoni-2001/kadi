@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 
+	"github.com/dhruvsoni-2001/kadi/internal/app"
 	"github.com/dhruvsoni-2001/kadi/internal/security/keys"
 )
 
@@ -16,7 +17,11 @@ import (
 var version = "dev"
 
 const usage = `usage:
+  kadi                     open the desktop app (Windows)
+  kadi app [folder]        open the desktop app with a folder
+
   kadi index [folder]      read a folder of code, or read it again after changes
+  kadi view                show the graph in your browser
   kadi serve               answer an AI agent (MCP on standard input and output)
 
   kadi overview            describe the folder
@@ -29,7 +34,8 @@ const usage = `usage:
   kadi audit               show what agents asked
 
   Add -C <folder> after a command to use another folder than the current one,
-  and -all to show what flow and entries hide.
+  and -all to show what flow and entries hide. With view, -no-browser only
+  prints the address.
 
   kadi key create          create the key that encrypts your databases
   kadi key backup <file>   save a copy of the key; keep it somewhere safe
@@ -63,6 +69,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func command(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	if len(args) == 0 && app.Supported {
+		return startApp(ctx, "", false)
+	}
 	if len(args) > 0 && args[0] != "key" && args[0] != "model" && args[0] != "version" {
 		return graphCommand(ctx, args, stdout, stderr)
 	}

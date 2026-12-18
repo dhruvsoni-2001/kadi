@@ -1,9 +1,12 @@
 name: CI
 
+# Runs on every pull request, and on every push to the branches that changes
+# move through: development -> staging -> main.
 on:
   push:
-    branches: [main]
+    branches: [main, staging, development]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -62,3 +65,38 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -test ./...
       - name: Licences
         run: go run github.com/google/go-licenses/v2@v2.0.1 check ./... --include_tests --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,Unlicense,blessing
+
+  # Before a change reaches staging or main, run every test again in a random
+  # order and without the test cache, build the program, and make sure it starts.
+  release-check:
+    if: >-
+      (github.event_name == 'pull_request' && (github.base_ref == 'staging' || github.base_ref == 'main')) ||
+      (github.event_name == 'push' && (github.ref_name == 'staging' || github.ref_name == 'main'))
+    needs: [test, scan]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Tests in random order, no cache
+        run: go test -race -count=1 -shuffle=on ./...
+      - name: Coverage
+        run: |
+          go test -count=1 -coverprofile=coverage.out ./...
+          echo '### Test coverage' >> "$GITHUB_STEP_SUMMARY"
+          go tool cover -func=coverage.out | tail -1 >> "$GITHUB_STEP_SUMMARY"
+      - name: Release build starts
+        run: |
+          go build -trimpath -ldflags "-s -w -X main.version=check" -o bin/ ./cmd/kadi
+          ./bin/kadi version

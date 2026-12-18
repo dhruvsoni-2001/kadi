@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kadi</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<header>
+  <div id="steps" role="group" aria-label="History">
+    <button id="back" type="button" aria-label="Back" title="Back (Alt+Left)" disabled>&larr;</button>
+    <button id="forward" type="button" aria-label="Forward" title="Forward (Alt+Right)" disabled>&rarr;</button>
+  </div>
+  <h1 id="name">kadi</h1>
+  <button id="folder" type="button" hidden>Open folder</button>
+  <nav id="views" aria-label="Views">
+    <button type="button" data-view="map" title="Everything and its links (1)">Map</button>
+    <button type="button" data-view="layers" title="What builds on what, as cards (2)">Layers</button>
+    <button type="button" data-view="flow" title="What runs, step by step (3)">Running order</button>
+    <button type="button" data-view="size" title="Where most of the text is (4)">Size</button>
+    <button type="button" data-view="list" title="Everything in a table (5)">List</button>
+  </nav>
+  <div id="find" role="search">
+    <input id="query" type="search" placeholder="Search names, comments and documents ( / )" aria-label="Search" autocomplete="off" spellcheck="false">
+    <div id="results" hidden></div>
+  </div>
+  <button id="reset" type="button" title="Read the graph again and close what you opened">Refresh</button>
+  <details id="look">
+    <summary>Look</summary>
+    <div>
+      <label>Theme
+        <select id="theme"><option value="system">Same as the system</option><option value="light">Light</option><option value="dark">Dark</option><option value="contrast">High contrast</option></select></label>
+      <label>Lines
+        <select id="lines"><option value="1">Normal</option><option value="1.7">Strong</option></select></label>
+      <label>Text
+        <select id="text"><option value="14">Normal</option><option value="16">Large</option><option value="18">Very large</option></select></label>
+      <label>Colour on the map
+        <select id="by"><option value="kind">What it is</option><option value="use">How much it is used</option></select></label>
+      <p class="quiet">On a dim screen, Light or High contrast is easiest to read.</p>
+    </div>
+  </details>
+</header>
+<main>
+  <div id="picture"><canvas tabindex="0" role="img" aria-label="Map of the graph. The panel beside it lists the same things."></canvas></div>
+  <div id="board" tabindex="-1" hidden></div>
+  <div id="tools">
+    <div id="detail" role="group" aria-label="How much to open">
+      <button type="button" data-detail="folders" title="The largest folders are open">Folders</button>
+      <button type="button" data-detail="files" title="Every folder is open">Files</button>
+      <button type="button" data-detail="all" title="Every file is open too, with all functions and sections">Everything</button>
+    </div>
+    <div id="legend" role="group" aria-label="Show or hide"></div>
+  </div>
+  <div id="zoom">
+    <button type="button" id="closer" aria-label="Zoom in" title="Zoom in (+)">+</button>
+    <button type="button" id="further" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
+    <button type="button" id="fit" title="Show everything (F)">Fit</button>
+  </div>
+  <div id="player" hidden></div>
+  <p id="message" role="status"></p>
+</main>
+<aside id="panel" aria-label="Details"></aside>
+<section id="dock" aria-label="Terminals" hidden>
+  <div id="grip" role="separator" aria-orientation="horizontal" aria-label="Height of the terminal" tabindex="0" hidden></div>
+  <div id="tabs"></div>
+  <div id="screens" hidden></div>
+</section>
+<section id="welcome" aria-label="Open a folder" hidden></section>
+<script src="layout.js"></script>
+<script src="map.js"></script>
+<script src="views.js"></script>
+<script src="desk.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -47,11 +47,7 @@ func Tokens(s string) int { return (len(s) + 2) / 3 }
 
 // Search finds nodes by words and, with a model, by meaning.
 func (e *Engine) Search(ctx context.Context, text string, kinds []string, limit, maxTokens int) (Answer, error) {
-	q := store.Query{Text: text, Kinds: kinds, Limit: limit}
-	if e.Model != nil {
-		q.Vector, q.Model = e.Model.Encode(text), e.Model.Name()
-	}
-	results, err := e.Store.Search(ctx, q)
+	results, err := e.Matches(ctx, text, kinds, limit)
 	if err != nil {
 		return Answer{}, err
 	}
@@ -74,6 +70,15 @@ func (e *Engine) Search(ctx context.Context, text string, kinds []string, limit,
 			p.nodes++
 		}
 	}), nil
+}
+
+// Matches is Search without the text.
+func (e *Engine) Matches(ctx context.Context, text string, kinds []string, limit int) ([]store.Result, error) {
+	q := store.Query{Text: text, Kinds: kinds, Limit: limit}
+	if e.Model != nil {
+		q.Vector, q.Model = e.Model.Encode(text), e.Model.Name()
+	}
+	return e.Store.Search(ctx, q)
 }
 
 // summary returns the start of a description on one line.
@@ -366,6 +371,27 @@ func (e *Engine) Read(ctx context.Context, name string, fromLine, maxTokens int)
 			}
 		}
 	}), nil
+}
+
+// Source returns the lines of a node, as they are in its file now, with secrets
+// removed.
+func (e *Engine) Source(n store.Node) ([]string, error) {
+	lines, err := e.source(n)
+	if err != nil {
+		return nil, err
+	}
+	first, last := max(1, n.StartLine), min(n.EndLine, len(lines))
+	if n.EndLine == 0 {
+		last = len(lines)
+	}
+	if first > last {
+		return nil, fmt.Errorf("%s has changed since it was indexed", n.Path)
+	}
+	lines = lines[first-1 : last]
+	for i := range lines {
+		lines[i] = visible(lines[i])
+	}
+	return lines, nil
 }
 
 // source returns the lines of a node's file, with secrets removed.

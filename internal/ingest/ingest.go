@@ -285,7 +285,9 @@ func read(folder *os.Root, repo, name string) file {
 			}
 		}
 	}
-	if code.Language(name) == "" && doc.Language(name) == "" {
+	// Minified code is made by a program. Its hundreds of one-letter functions
+	// would only get in the way.
+	if code.Language(name) == "" && doc.Language(name) == "" || strings.HasSuffix(name, ".min.js") {
 		return result // nothing from its text is stored
 	}
 	text, findings := redact.Text(name, string(data), redact.Options{})

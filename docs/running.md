@@ -9,11 +9,13 @@ Set up Git, Go and a C compiler first, as the [README](../README.md#run-it-from-
 | `kadi key`: create, back up and restore the key | Works |
 | `kadi index`: read a folder of Go, JavaScript, TypeScript or Python code, and Markdown | Works. Other files are only listed |
 | `kadi overview`, `search`, `show`, `flow`, `callers`, `order`, `entries` | Work |
+| `kadi app`: the same in a window, with AI agents in terminals | Works on 64-bit Windows |
+| `kadi view`: explore the graph as a picture in your browser | Works |
 | `kadi serve`: answer AI agents, and `kadi audit`: show what they asked | Work |
 | Removing secrets and personal data before anything is stored | Works |
 | Search by meaning | Optional. Turn it on with `kadi model install` |
 | Blocking outbound connections (`internal/security/netguard`) | Works as a Go package |
-| Web view, PDFs, tickets | Not built yet |
+| PDFs, tickets | Not built yet |
 
 ## Quick start
 Build kadi as the README describes, create your key once, then index a folder. On Linux, use `./bin/kadi` instead of `.\bin\kadi.exe`.
@@ -55,6 +57,73 @@ Run `kadi index` again after the code changes. It reads every file again, but on
 
 **What it can't know.** Kadi reads the code without running it. It can't follow calls that are only decided while the program runs, such as a call through a Go interface or a function chosen by name. It marks guesses as "a guess". In a Git repository it skips what Git ignores, and it always skips files over 1 MB.
 
+## The desktop app
+On 64-bit Windows, double-click `kadi.exe`, or run `kadi` without anything after it. `kadi app <folder>` opens a folder straight away.
+
+1. The first time, the app offers to create your key and to save a copy of it.
+2. Choose a folder. Kadi reads it, including all subfolders, and shows it as a picture. [See the graph](#see-the-graph) explains the picture.
+3. Start an agent at the bottom of the window. It runs in that folder, in a terminal, and can already ask kadi.
+
+| Agent | How kadi connects it |
+|---|---|
+| Claude Code | A settings file for this start only |
+| Codex | Options for this start only |
+| Gemini CLI | A settings file for this start only. Gemini refuses kadi until you trust the folder |
+| OpenCode | Settings for this start only |
+| Ollama | Starts Claude Code with the model that you choose. Models ending in `cloud` run on Ollama's servers |
+| Terminal | PowerShell |
+
+Claude Code, Gemini CLI and OpenCode were tested. Codex and Ollama were not yet.
+
+- The app shows only agents that are installed, and never changes their own settings. They use your account, ask for permission by their own rules, and can do what they can do in any terminal, such as commits and pull requests.
+- An agent sends what it reads to the company behind it, as always. Kadi itself sends nothing.
+- A terminal keeps running when you open another folder. Closing the window ends the programs in its terminals.
+- **Refresh** reads the folder again.
+- To copy in a terminal, select text and press Ctrl+C. Ctrl+V pastes.
+
+**What the window can reach.** There is no port or address, so no other program or website can open the page. The page can't connect to the internet. The window is drawn by Microsoft's WebView2 Runtime, which is part of Windows 11. It sends Microsoft basic diagnostic data about itself, and [apps can't turn that off](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy). Kadi turns off its crash reports, because they could contain code. If this matters to you, use `kadi view` with a browser that you trust, or block `msedgewebview2.exe` in your firewall.
+
+If the window doesn't open, `kadi app -wait` shows messages in the terminal.
+
+**For developers.** Build with `-tags sqlite_fts5,kadi_debug` to get the developer tools in the window, and set `KADI_DEBUG_PORT` to drive it from a script. Never give such a build to others: the port gives any program on the computer full access to the window.
+
+## See the graph
+```powershell
+cd C:\path\to\your\code
+kadi view
+```
+
+This opens your browser with a picture of the indexed folder. It works without a model and without internet.
+
+There are five views. Keys 1 to 5 switch between them.
+
+| View | What it answers |
+|---|---|
+| Map | What is there, and how is it linked? |
+| Layers | What builds on what? Each card uses cards below it |
+| Running order | What runs first, next and last, and under which condition? |
+| Size | Where is most of the code or text, and what is used most? |
+| List | Everything in a table, sorted by name, lines, use or links |
+
+**On the map**
+- **Folders, Files, Everything** choose how much is open. Everything shows every function and document section at once.
+- **Open:** choose a square with a number. An open folder or file is a circle around what is in it. Choose its name at the top of the panel to close it.
+- **Come closer:** scroll to zoom, and drag to move. More names and facts appear as there is room. F shows everything again.
+- **Shapes:** green circles are functions, purple diamonds are types, and orange circles are document sections. Lines have the colour of what they say: calls, imports or mentions. Choose one in the row at the top to hide it.
+
+**For any function or document**
+- Choose it to see its comment, its code or text, and its links.
+- **Play what it runs** walks through it step by step.
+- **What could break** shows everything that uses it, directly or through others, up to four steps away.
+
+**Search** finds anything, also in closed groups. **Refresh** reads the graph again. In the browser, run `kadi index` first if the code changed.
+
+**Look** has light, dark and high contrast themes, stronger lines and larger text. On a dim screen, light or high contrast is easiest to read. In the browser, the choice counts until you close the page, because the address is new each time.
+
+The map shows at most 1,200 things at once, or 6,000 with Everything. The rest of a group is one grey circle, such as "40 more".
+
+**Who can see it.** Only a browser on this computer, while `kadi view` runs. The address works once, so it is useless to anyone who finds it later. Run `kadi view` again for a new one. The page can't change anything, loads nothing from the internet, and shows code with secrets removed. Press Ctrl+C to stop. On a computer without a browser, `kadi view -no-browser` only prints the address.
+
 ## Search by meaning
 Without a model, `search` matches words: "login" finds `login`, but not `verifyPassword`. A small model adds matches that are close in meaning. The results of both are combined.
 
@@ -93,6 +162,14 @@ claude mcp add kadi -- /path/to/kadi serve -C /path/to/code
 ```
 
 In JSON on Windows, write paths with `/` or `\\`. For several folders, add one entry for each.
+
+**Approve it in Claude Code.** Servers from a project's `.mcp.json` wait for your approval, because a project could start any program this way:
+
+1. Open a terminal in the folder with the `.mcp.json` file and run `claude`.
+2. Claude Code asks about the new servers. Check that the command is your own `kadi`, and approve.
+3. Run `claude mcp list`. Each kadi server should say it is connected, not "Pending approval".
+
+If you refused by mistake, run `claude mcp reset-project-choices` in that folder and start again at step 1.
 
 | Tool | What the agent can ask |
 |---|---|
