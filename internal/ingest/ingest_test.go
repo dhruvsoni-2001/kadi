@@ -5,8 +5,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/dhruvsoni-2001/kadi/internal/parser/web"
 	"github.com/dhruvsoni-2001/kadi/internal/store"
 )
 
@@ -162,5 +164,46 @@ func TestUnsuitableFilesAreSkipped(t *testing.T) {
 	}
 	if r := index(t, s, root); r.Parsed != 1 || r.Skipped != want {
 		t.Errorf("%+v, want %d skipped", r, want)
+	}
+}
+
+// A web page is linked to the files it loads and the pages it links to, but
+// only to those in the folder.
+func TestWebPagesAreLinked(t *testing.T) {
+	root, s := t.TempDir(), newStore(t)
+	write(t, root, "index.html", `<link rel="stylesheet" href="site.css">
+<script src="app.js"></script>
+<script src="missing.js"></script>
+<a href="about.html">About</a>`)
+	write(t, root, "site.css", `@import "base.css";`)
+	write(t, root, "base.css", "body {}\n")
+	write(t, root, "app.js", "function start() {}\n")
+	write(t, root, "about.html", "<p>About</p>\n")
+	write(t, root, "notes.txt", "one\ntwo\nthree\n")
+	r := index(t, s, root)
+	if r.Web != 4 || r.Parsed != 1 || r.Files != 6 {
+		t.Errorf("%+v", r)
+	}
+	order, err := s.LoadOrder(t.Context(), "r:index.html", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loaded []string
+	for _, l := range order {
+		loaded = append(loaded, l.Node.Path)
+	}
+	if got := strings.Join(loaded, " "); got != "base.css site.css app.js index.html" {
+		t.Errorf("load order %q", got)
+	}
+	reached, _, err := s.Reach(t.Context(), "r:index.html", store.Out, 1, 10, web.Links)
+	if err != nil || len(reached) != 1 || reached[0].Node.Path != "about.html" {
+		t.Errorf("links %+v, %v", reached, err)
+	}
+	// A file kadi can't read keeps its number of lines.
+	if n, err := s.Node(t.Context(), "r:notes.txt"); err != nil || n.StartLine != 1 || n.EndLine != 3 {
+		t.Errorf("notes.txt %+v, %v", n, err)
+	}
+	if again := index(t, s, root); again.Written != 0 {
+		t.Errorf("nothing changed, but %d files were written", again.Written)
 	}
 }

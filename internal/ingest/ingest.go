@@ -25,6 +25,7 @@ import (
 	"github.com/dhruvsoni-2001/kadi/internal/embed"
 	"github.com/dhruvsoni-2001/kadi/internal/parser/code"
 	"github.com/dhruvsoni-2001/kadi/internal/parser/doc"
+	"github.com/dhruvsoni-2001/kadi/internal/parser/web"
 	"github.com/dhruvsoni-2001/kadi/internal/security/redact"
 	"github.com/dhruvsoni-2001/kadi/internal/store"
 )
@@ -43,6 +44,7 @@ type Result struct {
 	Files     int // files found
 	Parsed    int // of which code that kadi understands
 	Documents int
+	Web       int // web pages, style sheets and pictures in SVG
 	Skipped   int // too large, not text, or not readable
 	Written   int // new or changed
 	Deleted   int
@@ -91,6 +93,8 @@ func run(ctx context.Context, s *store.Store, root, repo string) (Result, error)
 		case f.code != nil:
 			result.Parsed++
 			parsed = append(parsed, f.code)
+		case f.web:
+			result.Web++
 		case f.document != nil:
 			result.Documents++
 			mentions = append(mentions, f.mentions...)
@@ -118,9 +122,20 @@ func run(ctx context.Context, s *store.Store, root, repo string) (Result, error)
 			}
 		}
 	}
+	exists := map[string]bool{}
+	for _, name := range names {
+		exists[code.FileKey(repo, name)] = true
+	}
 	for i, f := range files {
 		if f.document != nil {
-			graphs[names[i]] = *f.document
+			g := *f.document
+			if f.web { // a page may name files that aren't there, or not in this folder
+				g.Edges = slices.DeleteFunc(slices.Clone(g.Edges), func(e store.Edge) bool { return !exists[e.Target] })
+				for i := range g.Edges {
+					g.Edges[i].Seq = i + 1
+				}
+			}
+			graphs[names[i]] = g
 		}
 	}
 	linkMentions(graphs, mentions, named)
@@ -136,7 +151,7 @@ func run(ctx context.Context, s *store.Store, root, repo string) (Result, error)
 		}
 		g, ok := graphs[names[i]]
 		if !ok {
-			g = plainFile(repo, names[i])
+			g = plainFile(repo, names[i], f.lines)
 		}
 		g.File.Size = f.size
 		result.Nodes += len(g.Nodes)
@@ -212,13 +227,16 @@ func hash(g store.FileGraph) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// plainFile is the graph of a file that kadi can't look into yet.
-func plainFile(repo, name string) store.FileGraph {
+// plainFile is the graph of a file that kadi can't look into yet. Only its
+// number of lines is known.
+func plainFile(repo, name string, lines int) store.FileGraph {
+	n := store.Node{Key: code.FileKey(repo, name), Kind: "file", Name: path.Base(name), QualifiedName: name, Signature: name}
+	if lines > 0 {
+		n.StartLine, n.EndLine = 1, lines
+	}
 	return store.FileGraph{
-		File: store.File{Repo: repo, Path: name, Language: strings.TrimPrefix(path.Ext(name), ".")},
-		Nodes: []store.Node{{
-			Key: code.FileKey(repo, name), Kind: "file", Name: path.Base(name), QualifiedName: name, Signature: name,
-		}},
+		File:  store.File{Repo: repo, Path: name, Language: strings.TrimPrefix(path.Ext(name), ".")},
+		Nodes: []store.Node{n},
 	}
 }
 
@@ -228,8 +246,10 @@ type file struct {
 	document *store.FileGraph
 	mentions []doc.Mention
 	module   string // from go.mod
+	lines    int    // of a text file that is not parsed
 	redacted int
 	skipped  bool
+	web      bool // document holds a page, style sheet or picture
 }
 
 // readAll reads and parses files on all processors.
@@ -287,11 +307,19 @@ func read(folder *os.Root, repo, name string) file {
 	}
 	// Minified code is made by a program. Its hundreds of one-letter functions
 	// would only get in the way.
-	if code.Language(name) == "" && doc.Language(name) == "" || strings.HasSuffix(name, ".min.js") {
-		return result // nothing from its text is stored
+	if code.Language(name) == "" && doc.Language(name) == "" && web.Language(name) == "" || strings.HasSuffix(name, ".min.js") {
+		if len(data) > 0 { // nothing from its text is stored but its length
+			result.lines = bytes.Count(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")) + 1
+		}
+		return result
 	}
 	text, findings := redact.Text(name, string(data), redact.Options{})
 	result.redacted = len(findings)
+	if web.Language(name) != "" {
+		g := web.Parse(repo, name, text, func(name string) string { return code.FileKey(repo, name) })
+		result.document, result.web = &g, true
+		return result
+	}
 	if doc.Language(name) != "" {
 		g, mentions := doc.Parse(repo, name, text, func(name string) string { return code.FileKey(repo, name) })
 		result.document, result.mentions = &g, mentions

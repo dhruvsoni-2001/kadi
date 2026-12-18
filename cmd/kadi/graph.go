@@ -193,13 +193,13 @@ func index(ctx context.Context, folder string, stdout io.Writer) error {
 		meaning = fmt.Sprintf("%d vectors made", r.Vectors)
 	}
 	_, err = fmt.Fprintf(stdout, `Indexed %s in %.1f seconds.
-  files      %d (%d code, %d documents, %d skipped)
+  files      %d (%d code, %d documents, %d web, %d skipped)
   contents   %d functions, %d nodes in total
   calls      %d (%d lead to code in this folder)
   changes    %d files written, %d removed
   redacted   %d secrets and personal details
   meaning    %s
-`, e.Folder, time.Since(start).Seconds(), r.Files, r.Parsed, r.Documents, r.Skipped, r.Functions, r.Nodes,
+`, e.Folder, time.Since(start).Seconds(), r.Files, r.Parsed, r.Documents, r.Web, r.Skipped, r.Functions, r.Nodes,
 		r.Calls, r.Linked, r.Written, r.Deleted, r.Redacted, meaning)
 	return err
 }

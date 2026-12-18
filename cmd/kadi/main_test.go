@@ -95,7 +95,7 @@ func TestGraphCommands(t *testing.T) {
 		want []string // in this order
 	}{
 		{[]string{"flow", "-C", folder, "login"}, 1, []string{"not indexed yet; run: kadi index"}},
-		{[]string{"index", folder}, 0, []string{"files      3 (2 code, 1 documents, 0 skipped)", "3 functions, 6 nodes", "calls      4 (3 lead"}},
+		{[]string{"index", folder}, 0, []string{"files      3 (2 code, 1 documents, 0 web, 0 skipped)", "3 functions, 6 nodes", "calls      4 (3 lead"}},
 		{[]string{"flow", "-C", sub, "main.py"}, 0, []string{
 			"main.py", "1  login  main.py:3", "1.1  find_user  users.py:1", "1.2  greet  main.py:7  (if: user)", "1 calls to libraries"}},
 		{[]string{"flow", "-C", sub, "-all", "greet"}, 0, []string{"1  print  outside this folder"}},

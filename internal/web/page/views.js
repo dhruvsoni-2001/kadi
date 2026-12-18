@@ -131,8 +131,7 @@ const views = {
     if (rows.length) this.after = () => this.join(box, links, weigh);
     return [this.place(), element("h2", {}, "Layers"),
       quiet(rows.length ? "Each card uses cards below it. Choose a card to see its links. Open goes inside a folder or file."
-        : all.length ? (all.some((b) => /\.(html?|css|svg)$/i.test(b.path || b.label || "")) ? "Kadi can't read links in HTML and CSS files yet, so they show none here. " : "Nothing here links to anything else in the same place. ")
-          + "Open goes inside a folder or file." : "There is nothing in here."),
+        : all.length ? "Nothing here links to anything else in the same place. Open goes inside a folder or file." : "There is nothing in here."),
       rows.length > 0 && box,
       alone.length > 0 && element("h3", {}, rows.length ? "No links to the others here" : group.kind === "file" ? "In this file" : "In this folder"),
       alone.length > 0 && element("div", { className: "layer" }, ...alone.map(make)),

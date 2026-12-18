@@ -2,7 +2,7 @@
 
 A local-first knowledge graph engine, written in Go. Kadi will index source code, PDFs, Markdown and tickets into one encrypted graph that people can explore and AI agents can query.
 
-> **Status:** early development. Kadi can index Go, JavaScript, TypeScript and Python code and Markdown documents, and answer questions about them in a desktop app (Windows), in your browser, from the command line or for AI agents. There are no releases yet, so build it from source.
+> **Status:** early development. Kadi can index Go, JavaScript, TypeScript and Python code, Markdown documents, and the links in HTML, CSS and SVG files, and answer questions about them in a desktop app (Windows), in your browser, from the command line or for AI agents. Download it from [Releases](https://github.com/dhruvsoni-2001/kadi/releases) or build it from source.
 
 ## Goals
 - **One graph** for code, documents and tickets, linked to each other.
