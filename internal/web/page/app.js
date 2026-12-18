@@ -463,6 +463,7 @@ document.addEventListener("keydown", (e) => {
   if (view) view.click();
   else if (e.key === "/") { $("query").focus(); e.preventDefault(); }
   else if (e.key.toLowerCase() === "f" && mode === "map") map.fit();
+  else if (e.key.toLowerCase() === "d") $("side").click();
 });
 document.addEventListener("pointerdown", (e) => {
   if (!$("find").contains(e.target)) $("results").hidden = true;
@@ -480,6 +481,31 @@ for (const b of $("detail").children) {
     remember();
   }));
 }
+// The details panel: hide it, or drag its edge to make it wider or narrower.
+function sidePanel() { $("side").ariaPressed = String(choices.panel !== "hide"); }
+$("side").addEventListener("click", () => { choices.save("panel", choices.panel === "hide" ? "show" : "hide"); sidePanel(); });
+{
+  const edge = $("edge");
+  const set = (width) => {
+    const px = Math.round(Math.max(240, Math.min(innerWidth * 0.6, width))) + "px";
+    document.documentElement.style.setProperty("--side", px);
+    return px;
+  };
+  edge.addEventListener("pointerdown", (e) => {
+    edge.setPointerCapture(e.pointerId);
+    const start = e.clientX, width = $("panel").offsetWidth;
+    let last = "";
+    const move = (m) => { last = set(width + start - m.clientX); };
+    edge.addEventListener("pointermove", move);
+    edge.addEventListener("pointerup", () => { edge.removeEventListener("pointermove", move); if (last) choices.save("side", last); }, { once: true });
+  });
+  edge.addEventListener("dblclick", () => { choices.save("side", ""); document.documentElement.style.removeProperty("--side"); });
+  edge.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: 30, ArrowRight: -30 }[e.key];
+    if (step) { choices.save("side", set($("panel").offsetWidth + step)); e.preventDefault(); }
+  });
+}
+sidePanel();
 $("closer").addEventListener("click", () => map.zoom(1.4));
 $("further").addEventListener("click", () => map.zoom(1 / 1.4));
 $("fit").addEventListener("click", () => map.fit());

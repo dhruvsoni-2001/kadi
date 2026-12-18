@@ -27,6 +27,7 @@
     <input id="query" type="search" placeholder="Search names, comments and documents ( / )" aria-label="Search" autocomplete="off" spellcheck="false">
     <div id="results" hidden></div>
   </div>
+  <button id="side" type="button" title="Show or hide the details panel (D)">Details</button>
   <button id="reset" type="button" title="Read the graph again and close what you opened">Refresh</button>
   <details id="look">
     <summary>Look</summary>
@@ -64,6 +65,7 @@
   <div id="player" hidden></div>
   <p id="message" role="status"></p>
 </main>
+<div id="edge" role="separator" aria-orientation="vertical" aria-label="Width of the details panel" tabindex="0"></div>
 <aside id="panel" aria-label="Details"></aside>
 <section id="dock" aria-label="Terminals" hidden>
   <div id="grip" role="separator" aria-orientation="horizontal" aria-label="Height of the terminal" tabindex="0" hidden></div>

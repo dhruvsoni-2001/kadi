@@ -3,11 +3,11 @@
 // The look that the user chose. It loads before the page shows, so that a light
 // page doesn't start dark.
 const choices = {
-  theme: "system", lines: "1", text: "14", by: "kind", close: "ask",
+  theme: "system", lines: "1", text: "14", by: "kind", close: "ask", side: "", panel: "show",
   load() {
     try {
       const saved = JSON.parse(localStorage.getItem("look") || "{}");
-      for (const name of ["theme", "lines", "text", "by", "close"]) if (typeof saved[name] === "string") this[name] = saved[name];
+      for (const name of ["theme", "lines", "text", "by", "close", "side", "panel"]) if (typeof saved[name] === "string") this[name] = saved[name];
     } catch { /* nothing was saved, or it may not be */ }
     this.apply();
   },
@@ -21,6 +21,8 @@ const choices = {
       : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.text = this.text;
+    if (this.side) document.documentElement.style.setProperty("--side", this.side);
+    document.documentElement.classList.toggle("nopanel", this.panel === "hide");
   },
 };
 choices.load();

@@ -55,6 +55,12 @@ const views = {
   card(b, ...more) {
     const c = element("button", { type: "button", className: "card " + look(b.kind) }, element("b", {}, b.label || b.name || b.path), ...more);
     c.dataset.id = b.id || b.key;
+    if (b.group && b.id) {
+      // Open goes inside at once. It runs before the card's own click.
+      c.append(element("span", { className: "open", ariaHidden: "true" }, "Open \u203a"));
+      c.addEventListener("click", (e) => { if (e.target.closest(".open")) { e.stopImmediatePropagation(); this.enter(b.id); } });
+      c.addEventListener("dblclick", () => this.enter(b.id));
+    }
     return c;
   },
 
@@ -117,15 +123,16 @@ const views = {
     const make = (b) => {
       const c = this.card(b, b.about && element("small", {}, b.about), element("small", {}, facts(b)));
       c.onclick = () => this.choose(b);
-      if (b.group) c.title = "Choose it again to open it";
+      if (b.group) c.title = "Open goes inside. Double-click or choose it again does too";
       return c;
     };
     const alone = all.filter((b) => !linked.has(b.id));
     const box = element("div", { className: "layers" }, ...rows.map((row) => element("div", { className: "layer" }, ...row.map(make))));
     if (rows.length) this.after = () => this.join(box, links, weigh);
     return [this.place(), element("h2", {}, "Layers"),
-      quiet(rows.length ? "Each card uses cards below it. Choose a card to see its links, and again to open it."
-        : all.length ? "Nothing here links to anything else in the same place. Choose a card twice to look inside." : "There is nothing in here."),
+      quiet(rows.length ? "Each card uses cards below it. Choose a card to see its links. Open goes inside a folder or file."
+        : all.length ? (all.some((b) => /\.(html?|css|svg)$/i.test(b.path || b.label || "")) ? "Kadi can't read links in HTML and CSS files yet, so they show none here. " : "Nothing here links to anything else in the same place. ")
+          + "Open goes inside a folder or file." : "There is nothing in here."),
       rows.length > 0 && box,
       alone.length > 0 && element("h3", {}, rows.length ? "No links to the others here" : group.kind === "file" ? "In this file" : "In this folder"),
       alone.length > 0 && element("div", { className: "layer" }, ...alone.map(make)),

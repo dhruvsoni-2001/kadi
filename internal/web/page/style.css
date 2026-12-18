@@ -27,7 +27,7 @@ html[data-text="18"] { font-size: 18px; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {
-  margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(320px, 27vw, 480px);
+  margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) var(--side, clamp(320px, 27vw, 480px));
   background: var(--space); color: var(--text); font: 1rem/1.5 system-ui, "Segoe UI", sans-serif;
 }
 header {
@@ -199,6 +199,13 @@ body.app #message { position: fixed; bottom: 64px; z-index: 6; }
 #welcome h3 { margin: 28px 0 6px; font-size: .95rem; color: var(--quiet); font-weight: 600; }
 #welcome p { margin: 6px 0; }
 button.main { background: var(--accent); color: var(--onaccent); border-color: var(--accent); padding: 8px 18px; }
+#side[aria-pressed="true"] { border-color: var(--text); }
+#edge { grid-row: 2; grid-column: 2; justify-self: start; z-index: 2; width: 7px; margin-left: -3px; cursor: ew-resize; touch-action: none; }
+#edge:hover, #edge:focus-visible { background: var(--strong); opacity: .5; }
+.nopanel body { grid-template-columns: minmax(0, 1fr) 0; }
+.nopanel #panel, .nopanel #edge { display: none; }
+.card .open { justify-self: start; margin-top: 4px; padding: 1px 8px; font-size: .85rem; color: var(--text); border: 1px solid var(--line); border-radius: 5px; background: var(--raised); }
+.card .open:hover { border-color: var(--text); }
 #decide {
   width: min(460px, calc(100vw - 32px)); padding: 20px 22px; color: var(--text); background: var(--panel);
   border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 20px 60px #0009;
@@ -214,6 +221,9 @@ button.main { background: var(--accent); color: var(--onaccent); border-color: v
   #panel { grid-row: 3; grid-column: 1; border-left: 0; border-top: 1px solid var(--line); }
   body.app { grid-template-rows: auto minmax(0, 1fr) 30vh auto; }
   #welcome { grid-row: 2 / 4; }
+  #edge { display: none; }
+  .nopanel body { grid-template-rows: auto minmax(0, 1fr) 0; }
+  .nopanel body.app { grid-template-rows: auto minmax(0, 1fr) 0 auto; }
   #player { max-width: calc(100% - 20px); bottom: 54px; }
 }
 @media (max-width: 520px) {
