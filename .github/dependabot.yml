@@ -1,0 +1,21 @@
+# Dependabot opens a pull request when a Go module or a GitHub Action has a
+# newer version. Updates come once a week, grouped, so they are easy to review.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      tree-sitter:
+        patterns: ["github.com/tree-sitter/*"]
+      golang-x:
+        patterns: ["golang.org/x/*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

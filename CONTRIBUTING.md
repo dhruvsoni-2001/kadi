@@ -2,7 +2,8 @@
 
 Thanks for your interest. Kadi is in early development, so things move and
 break. This page is the short version; the binding rules for anyone changing
-the code, human or AI, are in [AGENTS.md](AGENTS.md).
+the code, human or AI, are in [AGENTS.md](AGENTS.md). Everyone taking part
+follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Before you start
 

@@ -63,6 +63,7 @@ The first run compiles the database and parsers, so it can take several minutes.
 - [Changelog](CHANGELOG.md): what has changed
 - [Security policy](SECURITY.md): how to report a vulnerability
 - [Contributing](CONTRIBUTING.md): how to build, test and propose a change
+- [Code of conduct](CODE_OF_CONDUCT.md): how we treat each other
 - [AGENTS.md](AGENTS.md): rules for anyone, human or AI, changing the code
 
 Use [GitHub Issues](https://github.com/dhruvsoni-2001/kadi/issues) for bugs and ideas, but not for security problems. See [Contributing](CONTRIBUTING.md) first.
