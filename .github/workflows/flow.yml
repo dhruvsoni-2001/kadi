@@ -1,0 +1,29 @@
+name: Branch flow
+
+# Changes move one way: a work branch -> development -> staging -> main.
+# This check fails a pull request that skips a step. A hotfix/ branch may go
+# straight to main for an urgent fix, and must then be merged back into
+# staging and development.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+    branches: [main, staging]
+
+permissions: {}
+
+jobs:
+  flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check where the change comes from
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          case "$BASE" in
+            main)    allowed="staging or a hotfix/ branch"; [ "$HEAD" = staging ] || [[ "$HEAD" == hotfix/* ]] ;;
+            staging) allowed="development";                 [ "$HEAD" = development ] ;;
+          esac && echo "$HEAD -> $BASE is allowed." && exit 0
+          echo "::error::A change into $BASE must come from $allowed, not from $HEAD."
+          exit 1

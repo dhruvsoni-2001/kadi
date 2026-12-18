@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -86,7 +87,7 @@ func TestAllowedAddress(t *testing.T) {
 // TestOnlyNetguardUsesTheNetwork keeps the guard from being bypassed by accident.
 // Add a package here only after checking that it can't connect to the outside.
 func TestOnlyNetguardUsesTheNetwork(t *testing.T) {
-	allowed := []string{"internal/security/netguard"}
+	allowed := []string{"internal/security/netguard", "internal/web", "internal/app"}
 	root := filepath.Join("..", "..", "..")
 	checked := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -117,6 +118,30 @@ func TestOnlyNetguardUsesTheNetwork(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The web view and the app only answer their own page. They must not make
+	// requests.
+	var views []string
+	for _, name := range []string{"web", "app"} {
+		found, err := filepath.Glob(filepath.Join(root, "internal", name, "*.go"))
+		if err != nil || len(found) == 0 {
+			t.Fatalf("no files in internal/%s, error %v", name, err)
+		}
+		views = append(views, found...)
+	}
+	for _, name := range views {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		source, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, call := range []string{"http.Client", "http.Default", "http.Get", "http.Head(", "http.Post", "http.NewRequest", "http.Transport", "net.Dial", "Dialer"} {
+			if strings.Contains(string(source), call) {
+				t.Errorf("%s uses %s; use netguard", name, call)
+			}
+		}
 	}
 	if checked < 10 {
 		t.Errorf("checked only %d files; is the root folder right?", checked)

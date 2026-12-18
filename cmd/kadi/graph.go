@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/dhruvsoni-2001/kadi/internal/query"
 	"github.com/dhruvsoni-2001/kadi/internal/security/keys"
 	"github.com/dhruvsoni-2001/kadi/internal/store"
+	"github.com/dhruvsoni-2001/kadi/internal/web"
 )
 
 // terminalTokens limits answers on the command line to a few hundred lines.
@@ -32,10 +35,15 @@ func graphCommand(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	flags.SetOutput(io.Discard)
 	folder := flags.String("C", ".", "")
 	all := flags.Bool("all", false, "")
+	noBrowser := flags.Bool("no-browser", false, "")
+	wait := flags.Bool("wait", false, "") // app: stay in this process
 	if err := flags.Parse(args[1:]); err != nil {
 		return errUsage
 	}
 	rest := flags.Args()
+	if args[0] == "app" && len(rest) <= 1 {
+		return startApp(ctx, strings.Join(rest, ""), *wait)
+	}
 	if args[0] == "index" && len(rest) == 1 {
 		*folder, rest = rest[0], nil
 	}
@@ -67,6 +75,8 @@ func graphCommand(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		return index(ctx, *folder, stdout)
 	case args[0] == "serve" && words == "":
 		return serve(ctx, *folder, stderr)
+	case args[0] == "view" && words == "":
+		return view(ctx, *folder, !*noBrowser, stdout)
 	}
 	return errUsage
 }
@@ -134,20 +144,32 @@ func open(ctx context.Context, folder string) (*query.Engine, error) {
 // openNearest opens the graph of folder, or of the nearest indexed folder above
 // it.
 func openNearest(ctx context.Context, folder string) (*query.Engine, error) {
-	folder, err := realPath(folder)
+	indexed, err := nearest(folder)
 	if err != nil {
 		return nil, err
+	}
+	if indexed == "" {
+		return nil, fmt.Errorf("%s is not indexed yet; run: kadi index %s", folder, folder)
+	}
+	return open(ctx, indexed)
+}
+
+// nearest returns the nearest indexed folder at or above folder, or "".
+func nearest(folder string) (string, error) {
+	folder, err := realPath(folder)
+	if err != nil {
+		return "", err
 	}
 	for dir := folder; ; dir = filepath.Dir(dir) {
 		name, err := databasePath(dir)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		if _, err := os.Stat(name); err == nil {
-			return open(ctx, dir)
+			return dir, nil
 		}
 		if dir == filepath.Dir(dir) {
-			return nil, fmt.Errorf("%s is not indexed yet; run: kadi index %s", folder, folder)
+			return "", nil
 		}
 	}
 }
@@ -207,6 +229,46 @@ func serve(ctx context.Context, folder string, stderr io.Writer) error {
 	stop()
 	keeper.Wait()
 	return errors.Join(err, e.Store.Close())
+}
+
+// view shows the graph in the browser until the user stops it.
+func view(ctx context.Context, folder string, browser bool, stdout io.Writer) error {
+	model, err := loadModel()
+	if err != nil {
+		return err
+	}
+	e, err := openNearest(ctx, folder)
+	if err != nil {
+		return err
+	}
+	e.Model = model
+	err = web.Run(ctx, e, filepath.Base(e.Folder), func(address string) {
+		if browser && openBrowser(address) == nil {
+			fmt.Fprintln(stdout, "Showing", e.Folder, "in your browser. If it doesn't open, use this address, which works once:")
+		} else {
+			fmt.Fprintln(stdout, "To see", e.Folder, "open this address, which works once:")
+		}
+		fmt.Fprintln(stdout, " ", address)
+		fmt.Fprintln(stdout, "Press Ctrl+C to stop.")
+	})
+	return errors.Join(err, e.Store.Close())
+}
+
+func openBrowser(address string) error {
+	var command *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		command = exec.Command("rundll32", "url.dll,FileProtocolHandler", address)
+	case "darwin":
+		command = exec.Command("open", address)
+	default:
+		command = exec.Command("xdg-open", address)
+	}
+	if err := command.Start(); err != nil {
+		return err
+	}
+	go command.Wait() // only to clean up after it
+	return nil
 }
 
 // audit checks the log of agent requests and shows the newest ones.

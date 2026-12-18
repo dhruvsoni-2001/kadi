@@ -6,6 +6,10 @@
 |---|---|---|---|
 | `internal/store/sqlitevec/sqlite-vec.c`, `sqlite-vec.h` | [sqlite-vec](https://github.com/asg017/sqlite-vec) | 0.1.9 | MIT or Apache-2.0; [MIT text](internal/store/sqlitevec/LICENSE) |
 | `internal/store/sqlitevec/sqlite3.h` | [SQLite](https://sqlite.org), as built by [SQLCipher](https://github.com/sqlcipher/sqlcipher) 4.15.0 | 3.53.0 | Public domain; SQLCipher changes are BSD-3-Clause, copyright ZETETIC LLC |
+| `internal/web/page/lib/xterm.min.js`, `xterm.css` | [xterm.js](https://xtermjs.org) | 6.0.0 | MIT; [text](internal/web/page/lib/xterm-LICENSE.txt) |
+| `internal/web/page/lib/xterm-addon-fit.min.js` | xterm.js, fit add-on | 0.11.0 | MIT; same authors |
+
+The xterm.js files are the ready-made ones in their npm packages.
 
 The files are unchanged apart from line endings. When the database driver is updated, replace `sqlite3.h` with the driver's copy.
 
@@ -21,6 +25,7 @@ The files are unchanged apart from line endings. When the database driver is upd
 | [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys), x/oauth2, x/sync, x/text and x/time | BSD-3-Clause |
 | [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) | Apache-2.0, older parts MIT |
 | [jsonschema-go](https://github.com/google/jsonschema-go), [segmentio/encoding](https://github.com/segmentio/encoding) and [segmentio/asm](https://github.com/segmentio/asm) | MIT |
+| [go-webview2](https://github.com/wailsapp/go-webview2), its loader only (Windows) | MIT |
 | [uritemplate](https://github.com/yosida95/uritemplate) | BSD-3-Clause |
 
 ## Downloaded only when the user asks

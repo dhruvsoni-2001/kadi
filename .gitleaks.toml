@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "xterm.js, unchanged from its npm package. The scan takes names of its parts for keys."
+paths = ['''^internal/web/page/lib/xterm\.min\.js$''']
