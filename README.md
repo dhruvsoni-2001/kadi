@@ -62,9 +62,10 @@ The first run compiles the database and parsers, so it can take several minutes.
 - [Architecture](docs/architecture.md): how the parts fit together
 - [Changelog](CHANGELOG.md): what has changed
 - [Security policy](SECURITY.md): how to report a vulnerability
+- [Contributing](CONTRIBUTING.md): how to build, test and propose a change
 - [AGENTS.md](AGENTS.md): rules for anyone, human or AI, changing the code
 
-Use GitHub Issues for bugs and ideas, but not for security problems.
+Use [GitHub Issues](https://github.com/dhruvsoni-2001/kadi/issues) for bugs and ideas, but not for security problems. See [Contributing](CONTRIBUTING.md) first.
 
 ## Licence
 [Apache License 2.0](LICENSE). Unless you say otherwise, contributions you submit are under the same licence.
