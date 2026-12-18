@@ -3,11 +3,11 @@
 // The look that the user chose. It loads before the page shows, so that a light
 // page doesn't start dark.
 const choices = {
-  theme: "system", lines: "1", text: "14", by: "kind",
+  theme: "system", lines: "1", text: "14", by: "kind", close: "ask",
   load() {
     try {
       const saved = JSON.parse(localStorage.getItem("look") || "{}");
-      for (const name of ["theme", "lines", "text", "by"]) if (typeof saved[name] === "string") this[name] = saved[name];
+      for (const name of ["theme", "lines", "text", "by", "close"]) if (typeof saved[name] === "string") this[name] = saved[name];
     } catch { /* nothing was saved, or it may not be */ }
     this.apply();
   },

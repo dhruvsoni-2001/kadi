@@ -4,6 +4,9 @@ Notable changes to kadi, newest first.
 
 ## Unreleased
 
+### Changed
+- Closing the desktop app while programs still run in its terminals asks in a dialog that matches the app. It names the programs, keeps "Keep working" focused, closes on Esc, and offers "Don't ask again", which Look can turn back on. Closing one terminal asks the same way. If the page can't answer, Windows asks as before.
+
 ## 0.1.0 (2026-12-18)
 
 The first release: an encrypted, local knowledge graph of your code and documents, with a browser view, a Windows desktop app and an MCP server for AI agents.

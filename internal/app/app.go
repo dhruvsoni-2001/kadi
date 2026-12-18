@@ -62,6 +62,8 @@ type app struct {
 	ask func(title string) (string, error)
 	// title shows the name of the open folder on the window.
 	title func(string)
+	// quit closes the window, after the page asked the user.
+	quit func()
 
 	opening sync.Mutex // held while a folder is opened or read
 	engine  *query.Engine
@@ -74,7 +76,7 @@ type app struct {
 }
 
 func newApp(o Options) *app {
-	a := &app{Options: o, server: web.NewServer(host), title: func(string) {}}
+	a := &app{Options: o, server: web.NewServer(host), title: func(string) {}, quit: func() {}}
 	a.server.AllowInlineStyles()
 	for pattern, handle := range map[string]func(*http.Request) (any, error){
 		"GET /api/app/state":       a.state,
@@ -83,6 +85,7 @@ func newApp(o Options) *app {
 		"POST /api/app/update":     a.update,
 		"POST /api/app/key":        a.createKey,
 		"POST /api/app/backup":     a.backUpKey,
+		"POST /api/app/quit":       a.quitApp,
 		"GET /api/terminal/read":   a.readTerminal,
 		"POST /api/terminal/start": a.startTerminal,
 		"POST /api/terminal/write": a.writeTerminal,
@@ -263,4 +266,10 @@ func (a *app) remember(folder string) error {
 		return err
 	}
 	return os.WriteFile(a.recentFile(), data, 0o600)
+}
+
+// quitApp closes the app when the user said so in the page.
+func (a *app) quitApp(*http.Request) (any, error) {
+	a.quit()
+	return nil, nil
 }
