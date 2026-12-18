@@ -34,11 +34,21 @@ const map = {
     const { clientWidth: w, clientHeight: h } = this.canvas.parentElement;
     if (!w || !h) return;
     const first = !this.width, middle = first ? null : this.toWorld(this.width / 2, this.height / 2);
+    const grow = first ? 1 : Math.min(w / this.width, h / this.height);
     this.width = w; this.height = h;
     const dots = devicePixelRatio || 1;
     this.canvas.width = Math.round(w * dots); this.canvas.height = Math.round(h * dots);
-    if (first) this.fit(null, true);
-    else this.camera = { ...this.camera, x: middle.x, y: middle.y };
+    // A picture drawn for a wide box is laid out again for a tall one, and the
+    // other way round, so a narrow window does not get a thin strip.
+    if (!first && this.input && (w > h * 1.25) !== this.wide) {
+      this.set(this.input.bubbles, this.input.lines);
+      this.fit(null, true);
+    } else if (first) this.fit(null, true);
+    else {
+      // Keep what was in view in view: the zoom follows the smaller side.
+      const k = Math.max(0.02, Math.min(12, this.camera.k * grow));
+      this.camera = { k, x: middle.x, y: middle.y };
+    }
     this.paint(); // at once, because the canvas is now empty
   },
 
@@ -48,7 +58,9 @@ const map = {
   // set shows other bubbles. What was there before glides to its new place.
   set(bubbles, lines) {
     const sized = bubbles.map((b) => ({ id: b.id, parent: b.parent, size: sizeOf(b) }));
-    const { places, circles } = arrange(sized, lines, (this.width || 2) > (this.height || 1) * 1.25);
+    this.input = { bubbles, lines };
+    this.wide = (this.width || 2) > (this.height || 1) * 1.25;
+    const { places, circles } = arrange(sized, lines, this.wide);
     const before = this.nodes, circlesBefore = new Map(this.circles.map((c) => [c.id, c]));
     this.nodes = new Map(bubbles.map((b) => {
       const at = places.get(b.id);

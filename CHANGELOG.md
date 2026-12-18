@@ -21,3 +21,6 @@ Notable changes to kadi, newest first.
 - Project overview, architecture, contributor rules and security policy.
 - Apache License 2.0.
 - Build foundation: Go module, tests proving that SQLCipher, FTS5, sqlite-vec and Tree-sitter work together, and CI for Windows and Linux.
+
+### Fixed
+- The map follows the window size: resizing keeps what was in view in view, a tall or narrow window gets a layout made for it, and the header, panels and legend fit small widths.
