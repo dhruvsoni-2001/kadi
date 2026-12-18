@@ -144,11 +144,32 @@ func TestOpeningFolders(t *testing.T) {
 	}
 }
 
+// The page closes the app only through quit, and only with the token.
+func TestQuitClosesTheWindow(t *testing.T) {
+	c := start(t)
+	quits := 0
+	c.app.quit = func() { quits++ }
+	if status, _ := c.send("GET", "/api/app/quit", ""); status == 200 {
+		t.Error("quit answers GET")
+	}
+	token := c.token
+	c.token = "wrong"
+	c.want(401, "POST", "/api/app/quit", nil, nil)
+	if quits != 0 {
+		t.Fatal("quit ran without the token")
+	}
+	c.token = token
+	c.want(200, "POST", "/api/app/quit", nil, nil)
+	if quits != 1 {
+		t.Errorf("quit ran %d times, want 1", quits)
+	}
+}
+
 // Without the token, nothing works, and above all no program starts.
 func TestTheTokenIsNeeded(t *testing.T) {
 	c := start(t)
 	c.token = ""
-	for _, path := range []string{"app/choose", "app/open", "app/update", "app/key", "app/backup", "terminal/start", "terminal/write", "terminal/size", "terminal/stop"} {
+	for _, path := range []string{"app/choose", "app/open", "app/update", "app/key", "app/backup", "app/quit", "terminal/start", "terminal/write", "terminal/size", "terminal/stop"} {
 		c.want(401, "POST", "/api/"+path, nil, nil)
 	}
 	c.want(401, "GET", "/api/app/state", nil, nil)

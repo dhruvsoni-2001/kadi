@@ -487,9 +487,9 @@ $("fit").addEventListener("click", () => map.fit());
 function applyLook() {
   map.settings = { lines: Number(choices.lines), by: choices.by };
   map.recolor();
-  for (const name of ["theme", "lines", "text", "by"]) $(name).value = choices[name];
+  for (const name of ["theme", "lines", "text", "by", "close"]) $(name).value = choices[name];
 }
-for (const name of ["theme", "lines", "text", "by"]) {
+for (const name of ["theme", "lines", "text", "by", "close"]) {
   $(name).addEventListener("change", guard(async () => {
     choices.save(name, $(name).value);
     applyLook();

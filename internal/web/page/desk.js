@@ -14,7 +14,7 @@ const desk = {
     for (const src of ["lib/xterm.min.js", "lib/xterm-addon-fit.min.js"]) {
       await new Promise((done, failed) => document.head.append(element("script", { src, onload: done, onerror: failed })));
     }
-    for (const id of ["folder", "dock"]) $(id).hidden = false;
+    for (const id of ["folder", "dock", "closing"]) $(id).hidden = false;
     document.body.classList.add("app");
     $("folder").addEventListener("click", () => this.welcome());
     this.sizing();
@@ -206,13 +206,37 @@ const desk = {
   },
 
   async stop(t) {
-    if (!t.ended && !confirm("Close " + t.name + "? The program in it ends.")) return;
+    if (!t.ended && !(await this.decide({ title: "Close " + t.name + "?", text: "The program in it ends, and anything it hasn't saved is lost.",
+      yes: "Close it", no: "Keep it" })).yes) return;
     t.ended = true;
     await ask("/api/terminal/stop", { id: t.id });
     this.terminals = this.terminals.filter((other) => other !== t);
     t.screen.dispose();
     t.box.remove();
     this.show(this.shown === t ? this.terminals.at(-1) || null : this.shown);
+  },
+
+  // decide asks a question in the look of the app, and answers {yes, again}:
+  // again is true if the user ticked "Don't ask again". While it asks, the same
+  // question is not asked twice.
+  decide({ title, text, list = [], yes, no = "Cancel", offer = false }) {
+    if (this.deciding) return this.deciding;
+    const box = $("decide"), again = $("decide-again"), [stay, go] = box.querySelectorAll("button");
+    $("decide-title").textContent = title;
+    $("decide-text").textContent = text;
+    $("decide-list").replaceChildren(...list.map((name) => element("li", {}, name)));
+    $("decide-list").hidden = !list.length;
+    again.hidden = !offer;
+    again.firstElementChild.checked = false;
+    stay.textContent = no;
+    go.textContent = yes;
+    box.returnValue = "";
+    box.showModal();
+    stay.focus(); // the safe answer
+    return this.deciding = new Promise((done) => box.addEventListener("close", () => {
+      this.deciding = null;
+      done({ yes: box.returnValue === "yes", again: again.firstElementChild.checked });
+    }, { once: true }));
   },
 
   // sizing lets the user change the height of the terminals.
@@ -235,3 +259,22 @@ const desk = {
     });
   },
 };
+
+// askToClose is called by the window when the user closes it while programs
+// still run in the terminals. It answers true at once, so the window knows the
+// page is asking, and closes the app only if the user says so.
+function askToClose() {
+  const quit = guard(() => ask("/api/app/quit", {}));
+  if (choices.close === "now") { quit(); return true; }
+  const names = desk.terminals.filter((t) => !t.ended).map((t) => t.name), one = names.length === 1;
+  desk.decide({
+    title: "Close kadi?",
+    text: (one ? "This program is" : "These programs are") + " still running. Closing kadi stops " + (one ? "it" : "them") + ", and anything not saved is lost.",
+    list: names, yes: "Close kadi", no: "Keep working", offer: true,
+  }).then(({ yes, again }) => {
+    if (!yes) return;
+    if (again) { choices.save("close", "now"); $("close").value = "now"; }
+    quit();
+  });
+  return true;
+}

@@ -39,6 +39,8 @@
         <select id="text"><option value="14">Normal</option><option value="16">Large</option><option value="18">Very large</option></select></label>
       <label>Colour on the map
         <select id="by"><option value="kind">What it is</option><option value="use">How much it is used</option></select></label>
+      <label id="closing" hidden>When closing with programs running
+        <select id="close"><option value="ask">Ask first</option><option value="now">Close at once</option></select></label>
       <p class="quiet">On a dim screen, Light or High contrast is easiest to read.</p>
     </div>
   </details>
@@ -69,6 +71,18 @@
   <div id="screens" hidden></div>
 </section>
 <section id="welcome" aria-label="Open a folder" hidden></section>
+<dialog id="decide" aria-labelledby="decide-title" aria-describedby="decide-text">
+  <form method="dialog">
+    <h2 id="decide-title"></h2>
+    <p id="decide-text"></p>
+    <ul id="decide-list"></ul>
+    <label id="decide-again"><input type="checkbox"> Don't ask again</label>
+    <div class="actions">
+      <button type="submit" value="no"></button>
+      <button type="submit" value="yes" class="main"></button>
+    </div>
+  </form>
+</dialog>
 <script src="layout.js"></script>
 <script src="map.js"></script>
 <script src="views.js"></script>

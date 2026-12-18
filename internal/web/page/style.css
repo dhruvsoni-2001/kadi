@@ -199,6 +199,16 @@ body.app #message { position: fixed; bottom: 64px; z-index: 6; }
 #welcome h3 { margin: 28px 0 6px; font-size: .95rem; color: var(--quiet); font-weight: 600; }
 #welcome p { margin: 6px 0; }
 button.main { background: var(--accent); color: var(--onaccent); border-color: var(--accent); padding: 8px 18px; }
+#decide {
+  width: min(460px, calc(100vw - 32px)); padding: 20px 22px; color: var(--text); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 20px 60px #0009;
+}
+#decide::backdrop { background: #000a; }
+#decide h2 { margin: 0 0 8px; font-size: 1.2rem; }
+#decide p { margin: 0 0 10px; }
+#decide ul { margin: 0 0 14px; padding-left: 22px; }
+#decide label { display: flex; gap: 8px; align-items: center; margin: 0 0 16px; color: var(--quiet); }
+#decide .actions { justify-content: flex-end; margin: 0; }
 @media (max-width: 800px) {
   body { grid-template: auto minmax(0, 1fr) 38vh / minmax(0, 1fr); }
   #panel { grid-row: 3; grid-column: 1; border-left: 0; border-top: 1px solid var(--line); }

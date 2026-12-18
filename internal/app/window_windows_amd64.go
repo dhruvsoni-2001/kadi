@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/wailsapp/go-webview2/webviewloader"
@@ -65,6 +66,9 @@ type window struct {
 	// Only the thread of the window uses these.
 	environment, controller, page *object
 	failed                        error
+	scriptDone                    uintptr                  // the handler for the answer of a script
+	answered                      func(ok bool, js string) // what to do with that answer
+	asking                        bool                     // the page is being asked whether to close
 
 	mu    sync.Mutex
 	tasks []func()
@@ -84,6 +88,7 @@ func Run(ctx context.Context, o Options) (err error) {
 	w := &window{app: a, ctx: ctx}
 	a.ask = func(title string) (string, error) { return chooseFolder(w.handle, title) }
 	a.title = func(name string) { w.do(func() { w.setTitle(name + " - kadi") }) }
+	a.quit = func() { w.do(func() { user32.NewProc("DestroyWindow").Call(w.handle) }) }
 	defer func() {
 		cancel()
 		err = errors.Join(err, a.close())
@@ -216,7 +221,8 @@ func (w *window) message(handle uintptr, id uint32, first uintptr, second unsafe
 		user32.NewProc("SetWindowPos").Call(handle, 0, uintptr(r[0]), uintptr(r[1]), uintptr(r[2]-r[0]), uintptr(r[3]-r[1]), 0x14)
 		return 0
 	case messageClose:
-		if n := w.app.running(); n > 0 && !w.confirm(fmt.Sprintf("%d programs are still running in kadi's terminals. Close them too?", n)) {
+		if w.app.running() > 0 {
+			w.askToClose()
 			return 0
 		}
 	case messageDestroy:
@@ -229,6 +235,49 @@ func (w *window) message(handle uintptr, id uint32, first uintptr, second unsafe
 	}
 	r, _, _ := defaultProcedure.Call(handle, uintptr(id), first, uintptr(second))
 	return r
+}
+
+// askToClose asks whether to stop the programs that still run in the
+// terminals. The page asks, in the look of the app. If it can't answer soon, a
+// box of Windows asks instead, so that the window can always be closed.
+func (w *window) askToClose() {
+	if w.asking {
+		return
+	}
+	if w.page == nil {
+		w.askInBox()
+		return
+	}
+	w.asking = true
+	done := false
+	finish := func(ok bool) {
+		if done {
+			return
+		}
+		done, w.asking, w.answered = true, false, nil
+		if !ok {
+			w.askInBox()
+		}
+	}
+	wait := time.AfterFunc(2*time.Second, func() { w.do(func() { finish(false) }) })
+	w.answered = func(ok bool, js string) {
+		wait.Stop()
+		finish(ok && js == "true")
+	}
+	script := windows.StringToUTF16Ptr(`typeof askToClose === "function" && askToClose()`)
+	if err := w.page.call(29, uintptr(unsafe.Pointer(script)), w.scriptDone); err != nil {
+		wait.Stop()
+		finish(false)
+	}
+}
+
+// askInBox asks with a box of Windows, and closes if the user agrees.
+func (w *window) askInBox() {
+	n := w.app.running()
+	if n == 0 || w.confirm(fmt.Sprintf("%d %s still running in kadi's terminals. Closing kadi stops %s.\n\nClose kadi?",
+		n, map[bool]string{true: "program is", false: "programs are"}[n == 1], map[bool]string{true: "it", false: "them"}[n == 1])) {
+		user32.NewProc("DestroyWindow").Call(w.handle)
+	}
 }
 
 func (w *window) confirm(question string) bool {
@@ -306,6 +355,18 @@ func (w *window) load() error {
 		passwords.call(28, 0)
 		passwords.release()
 	}
+
+	w.scriptDone = newHandler(func(code uintptr, result *object) {
+		// The answer is the result of the script as JSON. Windows keeps the text.
+		ok := int32(code) >= 0 && result != nil
+		js := ""
+		if ok {
+			js = windows.UTF16PtrToString((*uint16)(unsafe.Pointer(result)))
+		}
+		if w.answered != nil {
+			w.answered(ok, js)
+		}
+	})
 
 	var token int64
 	for function, handle := range map[int]func(uintptr, *object){
