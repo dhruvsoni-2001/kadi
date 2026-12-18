@@ -52,6 +52,30 @@ These come from [AGENTS.md](AGENTS.md); read it in full before a real change.
   visible to users.
 - Explain what you changed and how you checked it.
 
+## How changes reach main
+
+Changes move one way, and each step runs more checks:
+
+```
+your branch  ->  development  ->  staging  ->  main  ->  tag vX.Y.Z
+```
+
+- **Your branch to `development`:** open a pull request into `development`.
+  CI runs format, tidy, vet, race tests and a build on Windows and Linux, plus
+  scans for secrets, known vulnerabilities and licences.
+- **`development` to `staging`:** the same checks, then all tests again in a
+  random order without the cache, a coverage summary, and a release build that
+  must start.
+- **`staging` to `main`:** the same as staging. Only `staging` may open a pull
+  request into `main`.
+- **Release:** a tag such as `v0.1.0` on `main` builds kadi for Windows and
+  Linux and publishes a GitHub release with SHA-256 checksums. The notes come
+  from that version's section of the changelog.
+
+A pull request that skips a step fails the **Branch flow** check. For an
+urgent fix, a `hotfix/` branch may go straight to `main`. Merge it back into
+`staging` and `development` afterwards.
+
 ## Licence
 
 By contributing, you agree that your contribution is licensed under the
