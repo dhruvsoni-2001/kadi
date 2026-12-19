@@ -42,6 +42,7 @@ type linker struct {
 	cfiles   map[string][]*File // by base name, for #include
 	includes map[*File][]*File  // what each file includes, worked out once
 
+	javaPkgs  map[string][]*File // Java files by package
 	routes    []*route
 	models    map[string]*def // Prisma models, by the name the client gives them
 	databases []*def
@@ -56,7 +57,7 @@ func Link(repo string, files []*File, goModules map[string]string) []store.FileG
 		repo: repo, files: map[string]*File{}, packages: map[string]map[string]*def{},
 		folders: map[string][]*File{}, methods: map[string]map[string]*def{},
 		cdefs: map[string][]*def{}, cfiles: map[string][]*File{}, includes: map[*File][]*File{},
-		models: map[string]*def{},
+		models: map[string]*def{}, javaPkgs: map[string][]*File{},
 	}
 	for dir, name := range goModules {
 		l.modules = append(l.modules, goModule{name, dir})
@@ -118,6 +119,9 @@ func (l *linker) add(f *File) {
 	group := languageGroup(f)
 	if group == "prisma" {
 		l.addPrisma(f)
+	}
+	if group == "java" {
+		l.javaPkgs[f.pkg] = append(l.javaPkgs[f.pkg], f)
 	}
 	if group == "c" {
 		l.cfiles[path.Base(f.Path)] = append(l.cfiles[path.Base(f.Path)], f)
@@ -254,7 +258,7 @@ func (l *linker) target(f *File, c *call) (string, store.Certainty, string) {
 			if f.Language == "go" {
 				return "", "", "" // a conversion
 			}
-			if languageGroup(f) == "c" { // a C++ constructor has the name of its class
+			if g := languageGroup(f); g == "c" || g == "java" { // a constructor has the name of its class
 				if m := l.member(value{kind: isInstance, def: d}, d.name); m.kind == isDef {
 					d = m.def
 				}
@@ -433,12 +437,32 @@ func (l *linker) lookup(f *File, from *def, name string) value {
 			}
 		}
 	}
+	if languageGroup(f) == "java" && from != nil {
+		// A member of the class or of a class around it, used without this.
+		for owner := from.owner; owner != ""; owner, _, _ = cutLast(owner, ".") {
+			if class := f.byName[owner]; class != nil && class.isType() && name != class.name {
+				if v := l.inType(class, name); v.kind == isDef || v.kind == isInstance {
+					return v
+				}
+			}
+			if !strings.Contains(owner, ".") {
+				break
+			}
+		}
+	}
 	if d := f.byName[name]; d != nil {
 		return value{kind: isDef, def: d}
 	}
 	if f.Language == "go" {
 		if v := l.inPackage(path.Dir(f.Path), name, strings.HasSuffix(f.Path, "_test.go")); v.kind != isMissing {
 			return v
+		}
+	}
+	if f.Language == "java" { // classes of the same package need no import
+		for _, m := range l.javaPkgs[f.pkg] {
+			if d := m.byName[name]; d != nil && m != f && d.owner == "" {
+				return value{kind: isDef, def: d}
+			}
 		}
 	}
 	for _, i := range f.imports {
@@ -610,6 +634,15 @@ func pythonJoin(module, name string) string {
 // imported returns the files that an import loads.
 func (l *linker) imported(f *File, i importing) []*File {
 	files := l.resolve(f, i.module)
+	if f.Language == "java" && i.name != "*" { // import a.b.C loads the file of C, not the whole package
+		class, _, _ := strings.Cut(i.name, ".")
+		for _, m := range files {
+			if d := m.byName[class]; d != nil && d.owner == "" {
+				return []*File{m}
+			}
+		}
+		return nil
+	}
 	if f.Language == "python" && i.name != "" && i.name != "*" {
 		files = append(slices.Clone(files), l.resolve(f, pythonJoin(i.module, i.name))...)
 	}
@@ -633,6 +666,8 @@ func (l *linker) resolve(f *File, module string) []*File {
 		if found := l.resolveInclude(f, module); found != nil {
 			return []*File{found}
 		}
+	case "java":
+		return l.javaPkgs[module]
 	case "javascript":
 		dir := path.Dir(f.Path)
 		if strings.HasPrefix(module, ".") {

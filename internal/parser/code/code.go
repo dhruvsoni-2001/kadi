@@ -13,6 +13,7 @@ import (
 	clang "github.com/tree-sitter/tree-sitter-c/bindings/go"
 	cpp "github.com/tree-sitter/tree-sitter-cpp/bindings/go"
 	golang "github.com/tree-sitter/tree-sitter-go/bindings/go"
+	java "github.com/tree-sitter/tree-sitter-java/bindings/go"
 	javascript "github.com/tree-sitter/tree-sitter-javascript/bindings/go"
 	python "github.com/tree-sitter/tree-sitter-python/bindings/go"
 	typescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
@@ -27,6 +28,7 @@ type File struct {
 	Lines    int
 
 	entry   string           // "main" if it is meant to be run
+	pkg     string           // Java: the package it belongs to
 	vars    map[string]*expr // what variables outside functions hold
 	defs    []*def
 	calls   []*call
@@ -144,6 +146,8 @@ func Language(name string) string {
 		return "cpp"
 	case ".prisma":
 		return "prisma"
+	case ".java":
+		return "java"
 	}
 	return ""
 }
@@ -184,6 +188,8 @@ func Parse(name, source string) (*File, error) {
 		language = ts.NewLanguage(clang.Language())
 	case "cpp":
 		language = ts.NewLanguage(cpp.Language())
+	case "java":
+		language = ts.NewLanguage(java.Language())
 	default:
 		return nil, fmt.Errorf("parse %s: unknown language", name)
 	}
