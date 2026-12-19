@@ -14,7 +14,7 @@ require (
 	github.com/tree-sitter/tree-sitter-typescript v0.23.2
 	github.com/wailsapp/go-webview2 v1.0.23
 	github.com/zalando/go-keyring v0.2.9
-	golang.org/x/sys v0.44.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0
 )
 
