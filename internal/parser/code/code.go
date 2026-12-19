@@ -10,6 +10,8 @@ import (
 	"time"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
+	clang "github.com/tree-sitter/tree-sitter-c/bindings/go"
+	cpp "github.com/tree-sitter/tree-sitter-cpp/bindings/go"
 	golang "github.com/tree-sitter/tree-sitter-go/bindings/go"
 	javascript "github.com/tree-sitter/tree-sitter-javascript/bindings/go"
 	python "github.com/tree-sitter/tree-sitter-python/bindings/go"
@@ -30,6 +32,7 @@ type File struct {
 	calls   []*call
 	imports []importing
 	exports map[string]string // exported name to local name, where they differ
+	protos  map[string]string // C and C++: comments on functions declared but not defined here
 	byName  map[string]*def   // by qualified name
 }
 
@@ -51,7 +54,7 @@ type def struct {
 	calls     int // how many calls have a position so far
 }
 
-func (d *def) isType() bool { return d.kind != "function" && d.kind != "method" }
+func (d *def) isType() bool { return d.kind != "function" && d.kind != "method" && d.kind != "macro" }
 
 // expr is the part of an expression that shows what a call refers to.
 type expr struct {
@@ -97,6 +100,7 @@ type call struct {
 	inLoop    bool
 	timing    store.Timing
 	reference bool // a function passed as an argument, so not called here
+	implicit  bool // C++: a constructor run by a declaration such as Circle c(2)
 	route     bool // the function passed handles a web route
 }
 
@@ -121,6 +125,10 @@ func Language(name string) string {
 		return "tsx"
 	case ".py":
 		return "python"
+	case ".c", ".h":
+		return "c" // Parse looks inside a .h file for C++
+	case ".cc", ".cpp", ".cxx", ".c++", ".hh", ".hpp", ".hxx", ".h++", ".ipp", ".inl", ".tpp":
+		return "cpp"
 	}
 	return ""
 }
@@ -138,6 +146,9 @@ func Parse(name, source string) (*File, error) {
 		Path: name, Language: Language(name), Lines: strings.Count(source, "\n") + 1,
 		exports: map[string]string{}, byName: map[string]*def{},
 	}
+	if f.Language == "c" && strings.EqualFold(path.Ext(name), ".h") && cppHeader.MatchString(source) {
+		f.Language = "cpp"
+	}
 	var language *ts.Language
 	switch f.Language {
 	case "go":
@@ -150,6 +161,10 @@ func Parse(name, source string) (*File, error) {
 		language = ts.NewLanguage(typescript.LanguageTSX())
 	case "python":
 		language = ts.NewLanguage(python.Language())
+	case "c":
+		language = ts.NewLanguage(clang.Language())
+	case "cpp":
+		language = ts.NewLanguage(cpp.Language())
 	default:
 		return nil, fmt.Errorf("parse %s: unknown language", name)
 	}

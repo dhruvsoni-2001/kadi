@@ -5,6 +5,7 @@ Notable changes to kadi, newest first.
 ## Unreleased
 
 ### Added
+- C and C++ code is read: functions, methods, classes, structs, unions, enums and function-like macros, and the calls between them in running order. `#include` links files, found next to the file, in the folders above it and their `include` and `src` folders. A method defined outside its class, such as `Circle::area` in another file, joins its class. A comment on a declaration in a header describes the function defined elsewhere. `main` is where a program starts. A `.h` file is read as C++ when it holds C++.
 - HTML, CSS and SVG files are read for what they load (scripts, style sheets, images, fonts, `@import`, `url()`) and the pages they link to. Layers and the load order show websites. Addresses on the web are left out, and an address from the top of the site or a folder's `index.html` is marked as a guess.
 - Files that kadi can't read show their number of lines, and appear in Size.
 - The details panel can be hidden with the Details button or the D key, and made wider or narrower by dragging its edge or with the arrow keys on it. Double-click the edge for the usual width. The choice is kept.
