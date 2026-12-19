@@ -5,6 +5,11 @@ Notable changes to kadi, newest first.
 ## Unreleased
 
 ### Added
+- Web routes and databases join the graph, so a request can be followed from the page that sends it to the table it changes.
+  - Routes are nodes of their own, such as `POST /auth/login`, that call the function handling them. kadi reads NestJS controllers (with `setGlobalPrefix`), Next.js `route.ts` files and `pages/api`, Express (`app.get("/x", handler)`), FastAPI and Flask. Handlers are listed where the code can start.
+  - A request through `fetch`, `axios.post` and the like links to the route with the same method and address. So does a call to your own function that passes the address on, such as `backendFetch("/auth/login", { method: "POST" })`, including the base address it adds. Parts like `:id`, `[id]`, `{id}` and `${id}` match any value. These links are marked possible, as the real address comes from settings. Addresses on other computers, and paths kadi can't work out, are left unlinked rather than guessed.
+  - `schema.prisma` is read: models become tables, linked to the database and to the tables they point to. `prisma.user.findUnique()` links to the `User` table. The database's address is never stored, only the name of the setting that holds it.
+  - `kadi show` and the details panel list "Stored in", "Holds", "References" and "Referenced by". Changing a table shows the code that uses it.
 - C and C++ code is read: functions, methods, classes, structs, unions, enums and function-like macros, and the calls between them in running order. `#include` links files, found next to the file, in the folders above it and their `include` and `src` folders. A method defined outside its class, such as `Circle::area` in another file, joins its class. A comment on a declaration in a header describes the function defined elsewhere. `main` is where a program starts. A `.h` file is read as C++ when it holds C++.
 - HTML, CSS and SVG files are read for what they load (scripts, style sheets, images, fonts, `@import`, `url()`) and the pages they link to. Layers and the load order show websites. Addresses on the web are left out, and an address from the top of the site or a folder's `index.html` is marked as a guess.
 - Files that kadi can't read show their number of lines, and appear in Size.

@@ -32,7 +32,28 @@ func (w *walker) visitPython(n *ts.Node, s scope) {
 		before := len(w.file.defs)
 		w.visit(n.ChildByFieldName("definition"), s)
 		if route && len(w.file.defs) > before {
-			w.file.defs[before].entry = "route"
+			d := w.file.defs[before]
+			d.entry = "route"
+			for _, c := range named(n) {
+				if c.Kind() != "decorator" {
+					continue
+				}
+				text := w.short(&c, 3*maxCondition)
+				m := pythonRouteCall.FindStringSubmatch(text)
+				if m == nil || m[1] == "websocket" {
+					continue
+				}
+				d.http, d.httpPath = strings.ToUpper(m[1]), m[2]
+				if m[1] == "route" || m[1] == "api_route" {
+					d.http = "GET"
+					if m[1] == "api_route" {
+						d.http = "ANY"
+					}
+					if methods := pythonMethods.FindStringSubmatch(text); methods != nil {
+						d.http = strings.ToUpper(methods[1])
+					}
+				}
+			}
 		}
 		return
 	case "function_definition":

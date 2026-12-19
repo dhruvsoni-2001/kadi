@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dhruvsoni-2001/kadi/internal/parser/code"
 	"github.com/dhruvsoni-2001/kadi/internal/parser/web"
 	"github.com/dhruvsoni-2001/kadi/internal/store"
 )
@@ -205,5 +206,37 @@ func TestWebPagesAreLinked(t *testing.T) {
 	}
 	if again := index(t, s, root); again.Written != 0 {
 		t.Errorf("nothing changed, but %d files were written", again.Written)
+	}
+}
+
+func TestRequestsReachTheDatabase(t *testing.T) {
+	root, s := t.TempDir(), newStore(t)
+	write(t, root, "web/form.ts", `export async function save() {
+  await fetch("/api/notes", { method: "POST" });
+}
+`)
+	write(t, root, "api/notes.controller.ts", `@Controller('api/notes')
+export class NotesController {
+  constructor(private prisma: PrismaService) {}
+
+  @Post()
+  create() {
+    return this.prisma.note.create({ data: {} });
+  }
+}
+`)
+	write(t, root, "api/prisma.service.ts", "import { PrismaClient } from '@prisma/client';\nexport class PrismaService extends PrismaClient {}\n")
+	write(t, root, "prisma/schema.prisma", "datasource db {\n  provider = \"sqlite\"\n  url = env(\"DATABASE_URL\")\n}\nmodel Note {\n  id Int @id\n}\n")
+	index(t, s, root)
+	path, err := s.Path(t.Context(), "r:web/form.ts#save", "r:prisma/schema.prisma#db", 6, store.Calls, code.StoredIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, n := range path {
+		names = append(names, n.Kind+" "+n.Name)
+	}
+	if got, want := strings.Join(names, " > "), "function save > route POST /api/notes > method create > table Note > database db"; got != want {
+		t.Errorf("path\n got %s\nwant %s", got, want)
 	}
 }

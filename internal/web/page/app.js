@@ -6,7 +6,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // look says how to draw a kind of node.
 function look(kind) {
   if (["folder", "more", "file", "section"].includes(kind)) return kind;
-  return ["function", "method", "macro"].includes(kind) ? "code" : "type";
+  return ["function", "method", "macro", "route"].includes(kind) ? "code" : "type";
 }
 
 let token = "";

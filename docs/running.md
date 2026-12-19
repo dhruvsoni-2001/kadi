@@ -7,7 +7,7 @@ Set up Git, Go and a C compiler first, as the [README](../README.md#run-it-from-
 | Part | State |
 |---|---|
 | `kadi key`: create, back up and restore the key | Works |
-| `kadi index`: read a folder of Go, JavaScript, TypeScript, Python, C or C++ code, Markdown, and the links in HTML, CSS and SVG | Works. Other files are only listed, with their number of lines |
+| `kadi index`: read a folder of Go, JavaScript, TypeScript, Python, C or C++ code, web routes and the requests that reach them, Prisma schemas, Markdown, and the links in HTML, CSS and SVG | Works. Other files are only listed, with their number of lines |
 | `kadi overview`, `search`, `show`, `flow`, `callers`, `order`, `entries` | Work |
 | `kadi app`: the same in a window, with AI agents in terminals | Works on 64-bit Windows |
 | `kadi view`: explore the graph as a picture in your browser | Works |

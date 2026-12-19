@@ -41,6 +41,10 @@ type linker struct {
 	cdefs    map[string][]*def
 	cfiles   map[string][]*File // by base name, for #include
 	includes map[*File][]*File  // what each file includes, worked out once
+
+	routes    []*route
+	models    map[string]*def // Prisma models, by the name the client gives them
+	databases []*def
 }
 
 type goModule struct{ name, dir string }
@@ -52,6 +56,7 @@ func Link(repo string, files []*File, goModules map[string]string) []store.FileG
 		repo: repo, files: map[string]*File{}, packages: map[string]map[string]*def{},
 		folders: map[string][]*File{}, methods: map[string]map[string]*def{},
 		cdefs: map[string][]*def{}, cfiles: map[string][]*File{}, includes: map[*File][]*File{},
+		models: map[string]*def{},
 	}
 	for dir, name := range goModules {
 		l.modules = append(l.modules, goModule{name, dir})
@@ -64,6 +69,8 @@ func Link(repo string, files []*File, goModules map[string]string) []store.FileG
 		l.add(f)
 	}
 	l.cDocs()
+	l.findRoutes(files)
+	l.findWrappers(files)
 	graphs := make([]store.FileGraph, len(files))
 	for i, f := range files {
 		graphs[i] = l.graph(f)
@@ -109,6 +116,9 @@ func (l *linker) add(f *File) {
 		}
 	}
 	group := languageGroup(f)
+	if group == "prisma" {
+		l.addPrisma(f)
+	}
 	if group == "c" {
 		l.cfiles[path.Base(f.Path)] = append(l.cfiles[path.Base(f.Path)], f)
 		for _, d := range f.defs {
@@ -188,19 +198,30 @@ func (l *linker) graph(f *File) store.FileGraph {
 			}
 		}
 	}
+	l.routeGraph(f, &g, add)
+	if f.Language == "prisma" {
+		l.prismaGraph(f, add)
+	}
 	for _, c := range f.calls {
 		source := fileKey
 		if c.from != nil {
 			source = defKey(l.repo, c.from)
 		}
-		target, certainty, method := l.target(f, c)
-		if target == "" {
-			continue
+		edge := store.Edge{
+			Seq: c.seq, Line: c.line, Column: c.column, Condition: c.condition, InLoop: c.inLoop, Timing: c.timing,
 		}
-		add(source, store.Calls, target, store.Edge{
-			Seq: c.seq, Line: c.line, Column: c.column, Condition: c.condition, InLoop: c.inLoop,
-			Timing: c.timing, Certainty: certainty, Method: method,
-		})
+		target, certainty, method := l.target(f, c)
+		routes := l.requestEdges(f, c)
+		// A request through fetch goes to the route instead. One through a
+		// function in the repository goes to both.
+		if target != "" && (len(routes) == 0 || method != "external") {
+			edge.Certainty, edge.Method = certainty, method
+			add(source, store.Calls, target, edge)
+		}
+		for _, key := range routes {
+			edge.Certainty, edge.Method = store.Possible, "same address"
+			add(source, store.Calls, key, edge)
+		}
 	}
 	return g
 }
@@ -221,6 +242,11 @@ func (l *linker) target(f *File, c *call) (string, store.Certainty, string) {
 	}
 	l.steps = 0
 	v := l.eval(f, c.from, c.fun)
+	if v.kind != isDef {
+		if d, certainty := l.prismaModel(c, v); d != nil {
+			return defKey(l.repo, d), certainty, "prisma"
+		}
+	}
 	switch v.kind {
 	case isDef:
 		d := v.def

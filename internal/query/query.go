@@ -174,7 +174,7 @@ func (e *Engine) Overview(ctx context.Context, maxTokens int) (Answer, error) {
 // Flow lists what a function runs, in order. Calls to code outside the folder
 // are only counted, unless all is set.
 func (e *Engine) Flow(ctx context.Context, name string, depth int, all bool, maxTokens int) (Answer, error) {
-	start, err := e.find(ctx, name, "function", "method", "macro", "file")
+	start, err := e.find(ctx, name, "function", "method", "macro", "route", "file")
 	if err != nil {
 		return Answer{}, err
 	}
@@ -259,11 +259,12 @@ func notes(step store.Step) string {
 
 // Impact lists what could break if a function or type changes, nearest first.
 func (e *Engine) Impact(ctx context.Context, name string, maxTokens int) (Answer, error) {
-	n, err := e.find(ctx, name, "function", "method", "macro", "class", "struct", "union", "interface", "type", "enum", "file")
+	n, err := e.find(ctx, name, "function", "method", "macro", "route", "class", "struct", "union", "interface", "type", "enum",
+		"table", "view", "database", "file")
 	if err != nil {
 		return Answer{}, err
 	}
-	relations := []store.Relation{store.Calls, "EXTENDS"}
+	relations := []store.Relation{store.Calls, "EXTENDS", "REFERENCES", "STORED_IN"}
 	if n.Kind == "file" {
 		relations = []store.Relation{store.Imports}
 	}
@@ -318,11 +319,12 @@ func (e *Engine) Read(ctx context.Context, name string, fromLine, maxTokens int)
 		return Answer{}, err
 	}
 	related := map[string][]store.Reached{}
-	titles := []string{"Calls", "Called by", "Contains", "Mentions", "Mentioned in"}
+	titles := []string{"Calls", "Called by", "Contains", "Mentions", "Mentioned in", "Stored in", "Holds", "References", "Referenced by"}
 	for i, q := range []struct {
 		direction store.Direction
 		relation  store.Relation
-	}{{store.Out, store.Calls}, {store.In, store.Calls}, {store.Out, doc.Defines}, {store.Out, doc.Mentions}, {store.In, doc.Mentions}} {
+	}{{store.Out, store.Calls}, {store.In, store.Calls}, {store.Out, doc.Defines}, {store.Out, doc.Mentions}, {store.In, doc.Mentions},
+		{store.Out, "STORED_IN"}, {store.In, "STORED_IN"}, {store.Out, "REFERENCES"}, {store.In, "REFERENCES"}} {
 		if fromLine > 0 {
 			break // the caller has seen these
 		}
