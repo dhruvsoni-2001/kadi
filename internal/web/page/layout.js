@@ -99,9 +99,13 @@ function pack(items, springs, wide) {
     const [a, b] = name.split("\n").map((id) => at.get(id));
     return [a, b, Math.min(1, 0.35 + Math.log10(1 + weight) / 3) / Math.sqrt(Math.min(links.get(items[a].id), links.get(items[b].id)) + 1)];
   });
-  const rounds = n > 900 ? 12 : n > 250 ? 60 : 260;
+  // Small groups settle in fewer rounds. A group stops early once nothing
+  // moves by more than a hair, so the same graph still gives the same picture.
+  const rounds = n > 900 ? 12 : n > 250 ? 60 : n > 60 ? 200 : pulls.length ? 120 : 60;
+  const order = items.map((_, i) => i), still = 0.02 * Math.sqrt(mean);
   for (let round = 0; round < rounds + 40; round++) {
     const heat = Math.max(0, 1 - round / rounds); // at the end, only overlap counts
+    let moved = 0;
     if (heat) {
       for (const [a, b, strength] of pulls) {
         const p = items[a], q = items[b], x = q.x - p.x, y = q.y - p.y;
@@ -109,17 +113,20 @@ function pack(items, springs, wide) {
         if (extra <= 0) continue;
         const pull = 0.16 * strength * heat * extra / length, share = q.r * q.r / (p.r * p.r + q.r * q.r);
         p.x += x * pull * share; p.y += y * pull * share; q.x -= x * pull * (1 - share); q.y -= y * pull * (1 - share);
+        moved = Math.max(moved, pull * length);
       }
       for (const item of items) { item.x *= 1 - 0.02 * heat / wide; item.y *= 1 - 0.02 * heat * wide; }
     }
-    separate(items, gap);
+    moved = Math.max(moved, separate(items, gap, order));
+    if (moved < still && (round >= rounds || !pulls.length && round > 10)) break;
   }
 }
 
-// separate moves circles apart that are too close. It looks only at neighbours,
-// so it is fast for thousands of them.
-function separate(items, gap) {
-  const order = items.map((_, i) => i).sort((a, b) => items[a].x - items[a].r - items[b].x + items[b].r);
+// separate moves circles apart that are too close, and returns the furthest
+// one moved. It looks only at neighbours, so it is fast for thousands of them.
+function separate(items, gap, order = items.map((_, i) => i)) {
+  order.sort((a, b) => items[a].x - items[a].r - items[b].x + items[b].r || a - b);
+  let moved = 0;
   for (let i = 0; i < order.length; i++) {
     const p = items[order[i]];
     for (let j = i + 1; j < order.length; j++) {
@@ -133,6 +140,69 @@ function separate(items, gap) {
       if (length < 0.01) { x = 1; y = 0.3; length = 1; }
       const push = (need - length) / length / 2, share = 2 * q.r * q.r / (p.r * p.r + q.r * q.r);
       p.x -= x * push * share; p.y -= y * push * share; q.x += x * push * (2 - share); q.y += y * push * (2 - share);
+      moved = Math.max(moved, (need - length) / 2 * Math.max(share, 2 - share));
     }
   }
+  return moved;
+}
+
+// layOut gives the result of arrange without blocking the page: arrange runs
+// in a worker, as a large graph takes a second or more, and the window and its
+// terminals must keep answering meanwhile. The same graph always gives the same
+// picture, so the last few are kept. Without workers it runs here.
+const pictures = new Map(), waiting = new Map();
+let worker = null, asks = 0;
+
+function layOut(bubbles, lines, wide) {
+  const key = pictureKey(bubbles, lines, wide);
+  if (pictures.has(key)) return Promise.resolve(pictures.get(key));
+  const keep = (picture) => {
+    pictures.set(key, picture);
+    if (pictures.size > 4) pictures.delete(pictures.keys().next().value);
+    return picture;
+  };
+  const here = () => keep(arrange(bubbles, lines, wide));
+  if (worker === null) {
+    try {
+      worker = new Worker("layout.js");
+      worker.onmessage = (e) => {
+        const w = waiting.get(e.data.id);
+        waiting.delete(e.data.id);
+        if (w) w.resolve(w.keep({ places: e.data.places, circles: e.data.circles }));
+      };
+      worker.onerror = () => { // the script could not run there: do it here
+        worker = false;
+        for (const w of waiting.values()) w.resolve(w.here());
+        waiting.clear();
+      };
+    } catch {
+      worker = false;
+    }
+  }
+  if (!worker) return Promise.resolve(here());
+  return new Promise((resolve) => {
+    const id = ++asks;
+    waiting.set(id, { resolve, keep, here });
+    worker.postMessage({ id, bubbles, lines, wide });
+  });
+}
+
+// pictureKey names a graph and a shape of box, so that a picture can be kept.
+function pictureKey(bubbles, lines, wide) {
+  let hash = 2166136261;
+  const add = (text) => {
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  };
+  for (const b of bubbles) add(b.id + "\t" + b.parent + "\t" + b.size + "\n");
+  for (const l of lines) add(l.from + "\t" + l.to + "\t" + (l.calls || 0) + "," + (l.imports || 0) + "," + (l.other || 0) + "\n");
+  return (hash >>> 0).toString(36) + ":" + bubbles.length + ":" + lines.length + ":" + wide;
+}
+
+// In the worker, this file answers layOut.
+if (typeof window === "undefined" && typeof postMessage === "function") {
+  onmessage = (e) => {
+    const { id, bubbles, lines, wide } = e.data;
+    const { places, circles } = arrange(bubbles, lines, wide);
+    postMessage({ id, places, circles });
+  };
 }

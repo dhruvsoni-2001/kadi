@@ -299,8 +299,8 @@ func nextRoute(name string) string {
 	stem := strings.TrimSuffix(file, path.Ext(file))
 	parts := strings.Split(strings.Trim(dir, "/"), "/")
 	switch {
-	case stem == "route": // the App Router
-		i := slices.Index(parts, "app")
+	case stem == "route": // the App Router; the last app folder, as the project may sit in one too
+		i := lastIndex(parts, "app")
 		if i < 0 {
 			return ""
 		}
@@ -313,7 +313,7 @@ func nextRoute(name string) string {
 		}
 		return "/" + strings.Join(address, "/")
 	case slices.Contains(parts, "pages") && slices.Contains(parts, "api"):
-		i := slices.Index(parts, "pages")
+		i := lastIndex(parts, "pages")
 		address := parts[i+1:]
 		if stem != "index" {
 			address = append(slices.Clone(address), stem)
@@ -321,6 +321,15 @@ func nextRoute(name string) string {
 		return "/" + strings.Join(address, "/")
 	}
 	return ""
+}
+
+func lastIndex(list []string, s string) int {
+	for i := len(list) - 1; i >= 0; i-- {
+		if list[i] == s {
+			return i
+		}
+	}
+	return -1
 }
 
 // routeParts splits an address into its parts, with * for a part that can be

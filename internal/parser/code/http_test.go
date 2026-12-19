@@ -308,13 +308,14 @@ func TestRequestMatching(t *testing.T) {
 
 func TestNextRoutes(t *testing.T) {
 	for name, want := range map[string]string{
-		"app/api/auth/login/route.ts":                 "/api/auth/login",
-		"src/app/(app)/projects/[slug]/route.ts":      "/projects/[slug]",
-		"frontend/src/app/@modal/_private/x/route.js": "/x",
-		"pages/api/users/index.ts":                    "/api/users",
-		"pages/api/users/[id].ts":                     "/api/users/[id]",
-		"app/page.tsx":                                "",
-		"src/routes/route.ts":                         "",
+		"app/api/auth/login/route.ts":                  "/api/auth/login",
+		"app/frontend/src/app/api/auth/login/route.ts": "/api/auth/login", // the project is in a folder named app
+		"src/app/(app)/projects/[slug]/route.ts":       "/projects/[slug]",
+		"frontend/src/app/@modal/_private/x/route.js":  "/x",
+		"pages/api/users/index.ts":                     "/api/users",
+		"pages/api/users/[id].ts":                      "/api/users/[id]",
+		"app/page.tsx":                                 "",
+		"src/routes/route.ts":                          "",
 	} {
 		if got := nextRoute(name); got != want {
 			t.Errorf("nextRoute(%q) = %q, want %q", name, got, want)

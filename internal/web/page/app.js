@@ -42,6 +42,8 @@ function facts(b) {
 }
 
 function say(text) { $("message").textContent = text; }
+$("message").title = "Click to hide";
+$("message").addEventListener("click", () => say(""));
 
 async function ask(path, body) {
   const options = { headers: { Authorization: "Bearer " + token } };
@@ -90,7 +92,7 @@ async function load({ fresh = false, level = "" } = {}) {
   say(view.bubbles.length === 0 ? desk.on ? "There is nothing to show in this folder." : "This graph is empty. Run kadi index first."
     : left && detail === "all" ? "This is too much to draw at once. " + number(left, "item is", "items are") + " in the grey circles." : view.cut ? "The thinnest lines are left out." : "");
   bubbles = new Map(view.bubbles.map((b) => [b.id, b]));
-  map.set(view.bubbles, view.lines);
+  if (!await map.set(view.bubbles, view.lines) || mine !== asked) return;
   legend(view);
   mark();
 }
