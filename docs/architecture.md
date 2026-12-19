@@ -33,7 +33,7 @@ Redaction of secrets and personal data
 | Storage | SQLite with SQLCipher encryption |
 | Search | SQLite FTS5 for keywords and sqlite-vec for meaning, with the rankings combined |
 | Search by meaning | A small static model (Model2Vec format) that runs inside kadi: a vector for each word piece, averaged. No graphics card or other program |
-| Code parsing | Tree-sitter: TypeScript, JavaScript, Go, Python, C and C++. More languages follow, each with its official grammar |
+| Code parsing | Tree-sitter: TypeScript, JavaScript, Go, Python, C, C++ and Java. More languages follow, each with its official grammar |
 | Documents | PDF text extraction and Goldmark for Markdown |
 | Local language model | Any OpenAI-compatible endpoint, such as llama.cpp or LM Studio |
 | Agent access | Model Context Protocol over stdio, with the official Go library. HTTP may follow |

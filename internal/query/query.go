@@ -259,7 +259,7 @@ func notes(step store.Step) string {
 
 // Impact lists what could break if a function or type changes, nearest first.
 func (e *Engine) Impact(ctx context.Context, name string, maxTokens int) (Answer, error) {
-	n, err := e.find(ctx, name, "function", "method", "macro", "route", "class", "struct", "union", "interface", "type", "enum",
+	n, err := e.find(ctx, name, "function", "method", "macro", "route", "class", "struct", "union", "interface", "type", "enum", "record", "annotation",
 		"table", "view", "database", "file")
 	if err != nil {
 		return Answer{}, err

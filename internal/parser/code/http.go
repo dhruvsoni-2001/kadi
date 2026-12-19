@@ -239,7 +239,7 @@ func (l *linker) findRoutes(files []*File) {
 	prefix := ""
 	for _, f := range files {
 		for _, c := range f.calls {
-			if c.fun.kind == exprField && c.fun.name == "setGlobalPrefix" && len(c.urls) > 0 { // NestJS
+			if languageGroup(f) == "javascript" && c.fun.kind == exprField && c.fun.name == "setGlobalPrefix" && len(c.urls) > 0 { // NestJS
 				prefix = c.urls[0]
 			}
 		}
@@ -265,12 +265,15 @@ func (l *linker) findRoutes(files []*File) {
 		next := nextRoute(f.Path)
 		for _, d := range f.defs {
 			switch {
-			case d.http != "" && d.owner != "": // NestJS
-				base := ""
+			case d.http != "" && d.owner != "": // NestJS, Spring and JAX-RS
+				base, start := "", ""
 				if class := f.byName[d.owner]; class != nil {
 					base = class.httpPath
 				}
-				add(f, d.http, path.Join("/", prefix, base, d.httpPath), d, d.start)
+				if languageGroup(f) == "javascript" {
+					start = prefix
+				}
+				add(f, d.http, path.Join("/", start, base, d.httpPath), d, d.start)
 			case d.http != "": // Python
 				add(f, d.http, d.httpPath, d, d.start)
 			case next != "" && httpMethods[d.qualified]: // Next.js: export async function POST() in app/x/route.ts

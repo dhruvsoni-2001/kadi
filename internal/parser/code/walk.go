@@ -184,6 +184,8 @@ func (w *walker) visit(n *ts.Node, s scope) {
 		w.visitPython(n, s)
 	case "c", "cpp":
 		w.visitC(n, s)
+	case "java":
+		w.visitJava(n, s)
 	default:
 		w.visitJS(n, s)
 	}
@@ -319,9 +321,9 @@ func (w *walker) comment(n *ts.Node) string {
 		row = first.StartPosition().Row
 		first = first.PrevSibling()
 	}
-	for c := first; c != nil && c.Kind() == "comment" && c.EndPosition().Row+1 >= row && len(comments) < 100; c = c.PrevSibling() {
+	for c := first; c != nil && isComment(c) && c.EndPosition().Row+1 >= row && len(comments) < 100; c = c.PrevSibling() {
 		// A comment after code belongs to that code.
-		if p := c.PrevSibling(); p != nil && p.Kind() != "comment" && p.EndPosition().Row == c.StartPosition().Row {
+		if p := c.PrevSibling(); p != nil && !isComment(p) && p.EndPosition().Row == c.StartPosition().Row {
 			break
 		}
 		comments = append(comments, w.text(c))
@@ -329,6 +331,15 @@ func (w *walker) comment(n *ts.Node) string {
 	}
 	slices.Reverse(comments)
 	return cleanDoc(strings.Join(comments, "\n"), "/*# \t\r")
+}
+
+// isComment says if n is a comment; Java has two kinds.
+func isComment(n *ts.Node) bool {
+	switch n.Kind() {
+	case "comment", "line_comment", "block_comment":
+		return true
+	}
+	return false
 }
 
 // cleanDoc removes the given characters from both ends of every line.
@@ -404,6 +415,16 @@ func (w *walker) expression(n *ts.Node, s scope) *expr {
 		return s.variable(w.text(n))
 	case "selector_expression":
 		return field("operand", "field")
+	case "field_access": // Java: x.name
+		return field("object", "field")
+	case "method_invocation": // Java: x.name(), as part of a longer expression
+		name := n.ChildByFieldName("name")
+		if object := n.ChildByFieldName("object"); object != nil {
+			return wrap(exprCall, "", wrap(exprField, w.text(name), w.expression(object, s)))
+		}
+		return wrap(exprCall, "", s.variable(w.text(name)))
+	case "object_creation_expression": // Java: new Order()
+		return wrap(exprValue, "", w.javaTypeName(n.ChildByFieldName("type")))
 	case "field_expression": // C and C++: x.name, x->name
 		return field("argument", "field")
 	case "qualified_identifier": // C++: a::b::name, which Tree-sitter nests as a::(b::name)
@@ -472,6 +493,10 @@ func (w *walker) typed(n *ts.Node) *expr {
 		}
 	case "pointer_type", "parenthesized_type", "type_annotation", "type", "type_elem":
 		return w.typed(n.NamedChild(0))
+	case "scoped_type_identifier": // Java: a.b.C
+		if t := w.javaTypeName(n); t.kind != exprUnknown {
+			return wrap(exprValue, "", t)
+		}
 	case "qualified_identifier", "template_type", "struct_specifier", "class_specifier", "union_specifier": // C and C++
 		if t := w.cTypeName(n); t.kind != exprUnknown {
 			return wrap(exprValue, "", t)
