@@ -174,7 +174,7 @@ func (e *Engine) Overview(ctx context.Context, maxTokens int) (Answer, error) {
 // Flow lists what a function runs, in order. Calls to code outside the folder
 // are only counted, unless all is set.
 func (e *Engine) Flow(ctx context.Context, name string, depth int, all bool, maxTokens int) (Answer, error) {
-	start, err := e.find(ctx, name, "function", "method", "file")
+	start, err := e.find(ctx, name, "function", "method", "macro", "file")
 	if err != nil {
 		return Answer{}, err
 	}
@@ -259,7 +259,7 @@ func notes(step store.Step) string {
 
 // Impact lists what could break if a function or type changes, nearest first.
 func (e *Engine) Impact(ctx context.Context, name string, maxTokens int) (Answer, error) {
-	n, err := e.find(ctx, name, "function", "method", "class", "struct", "interface", "type", "enum", "file")
+	n, err := e.find(ctx, name, "function", "method", "macro", "class", "struct", "union", "interface", "type", "enum", "file")
 	if err != nil {
 		return Answer{}, err
 	}

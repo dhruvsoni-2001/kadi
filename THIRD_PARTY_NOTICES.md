@@ -18,7 +18,7 @@ The files are unchanged apart from line endings. When the database driver is upd
 | Project | Licence |
 |---|---|
 | [WissCore/go-sqlcipher](https://github.com/WissCore/go-sqlcipher), including SQLCipher, SQLite, LibTomCrypt and go-sqlite3 | BSD-3-Clause, public domain and MIT |
-| [go-tree-sitter](https://github.com/tree-sitter/go-tree-sitter) and the Go, JavaScript, Python and TypeScript grammars | MIT |
+| [go-tree-sitter](https://github.com/tree-sitter/go-tree-sitter) and the C, C++, Go, JavaScript, Python and TypeScript grammars | MIT |
 | [go-pointer](https://github.com/mattn/go-pointer) | MIT |
 | [go-keyring](https://github.com/zalando/go-keyring) and [wincred](https://github.com/danieljoos/wincred) | MIT |
 | [dbus](https://github.com/godbus/dbus) | BSD-2-Clause |

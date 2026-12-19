@@ -182,6 +182,8 @@ func (w *walker) visit(n *ts.Node, s scope) {
 		w.visitGo(n, s)
 	case "python":
 		w.visitPython(n, s)
+	case "c", "cpp":
+		w.visitC(n, s)
 	default:
 		w.visitJS(n, s)
 	}
@@ -199,6 +201,9 @@ func (w *walker) visitLoop(n *ts.Node, s scope) {
 	// In "for x in items" and "for a; b; c", items and a run once. The last part,
 	// c, runs after the body.
 	after, otherwise := n.ChildByFieldName("increment"), n.ChildByFieldName("alternative")
+	if after == nil {
+		after = n.ChildByFieldName("update") // C and C++
+	}
 	left := n.ChildByFieldName("left")
 	for _, c := range children(n) {
 		switch {
@@ -265,7 +270,7 @@ func (s scope) when(condition string) scope {
 
 func (w *walker) condition(n *ts.Node) string {
 	text := w.short(n, maxCondition)
-	if n != nil && n.Kind() == "parenthesized_expression" {
+	if n != nil && (n.Kind() == "parenthesized_expression" || n.Kind() == "condition_clause") {
 		text = strings.TrimSuffix(strings.TrimPrefix(text, "("), ")")
 	}
 	return text
@@ -304,7 +309,7 @@ func (w *walker) addDef(n, body *ts.Node, s scope, name, kind string) *def {
 // comment returns the comments directly above n.
 func (w *walker) comment(n *ts.Node) string {
 	for p := n.Parent(); p != nil && slices.Contains([]string{"export_statement", "decorated_definition",
-		"type_declaration", "lexical_declaration", "variable_declaration"}, p.Kind()); p = n.Parent() {
+		"type_declaration", "lexical_declaration", "variable_declaration", "template_declaration"}, p.Kind()); p = n.Parent() {
 		n = p
 	}
 	var comments []string
@@ -394,6 +399,18 @@ func (w *walker) expression(n *ts.Node, s scope) *expr {
 		return s.variable(w.text(n))
 	case "selector_expression":
 		return field("operand", "field")
+	case "field_expression": // C and C++: x.name, x->name
+		return field("argument", "field")
+	case "qualified_identifier": // C++: a::b::name, which Tree-sitter nests as a::(b::name)
+		return w.cScoped(n, w.expression(n.ChildByFieldName("scope"), s))
+	case "namespace_identifier", "type_identifier":
+		if w.file.Language == "c" || w.file.Language == "cpp" {
+			return s.variable(w.text(n))
+		}
+	case "template_function", "template_type": // name<T>
+		return w.expression(n.ChildByFieldName("name"), s)
+	case "pointer_expression": // *p and &x
+		return w.expression(n.ChildByFieldName("argument"), s)
 	case "member_expression":
 		return field("object", "property")
 	case "attribute":
@@ -405,6 +422,9 @@ func (w *walker) expression(n *ts.Node, s scope) *expr {
 		}
 		return wrap(exprCall, "", w.expression(f, s))
 	case "new_expression":
+		if t := n.ChildByFieldName("type"); t != nil { // C++
+			return wrap(exprValue, "", w.cTypeName(t))
+		}
 		return wrap(exprValue, "", w.expression(n.ChildByFieldName("constructor"), s))
 	case "composite_literal", "type_assertion_expression":
 		return w.typed(n.ChildByFieldName("type"))
@@ -447,6 +467,10 @@ func (w *walker) typed(n *ts.Node) *expr {
 		}
 	case "pointer_type", "parenthesized_type", "type_annotation", "type", "type_elem":
 		return w.typed(n.NamedChild(0))
+	case "qualified_identifier", "template_type", "struct_specifier", "class_specifier", "union_specifier": // C and C++
+		if t := w.cTypeName(n); t.kind != exprUnknown {
+			return wrap(exprValue, "", t)
+		}
 	case "union_type": // T | null
 		for _, t := range named(n) {
 			if e := w.typed(&t); e.kind != exprUnknown {

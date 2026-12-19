@@ -173,7 +173,7 @@ const views = {
     if (flow) return this.steps();
     const [starts, used] = await Promise.all([ask("/api/entries"), ask("/api/list?kind=function&order=uses")]);
     if (!starts.length && !used.items.length) {
-      return [element("h2", {}, "Running order"), quiet("There is no code here that kadi can follow. It reads Go, JavaScript, TypeScript and Python. For documents, use Map or Layers.")];
+      return [element("h2", {}, "Running order"), quiet("There is no code here that kadi can follow. It reads Go, JavaScript, TypeScript, Python, C and C++. For documents, use Map or Layers.")];
     }
     const names = { main: "Programs", test: "Tests" };
     const groups = new Map();

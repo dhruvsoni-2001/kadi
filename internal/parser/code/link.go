@@ -35,6 +35,12 @@ type linker struct {
 	folders  map[string][]*File         // Go files by folder, without tests
 	methods  map[string]map[string]*def // by language and name; nil if there are several
 	steps    int
+
+	// C and C++ share one space of names across files, so they are found by
+	// qualified name, such as area or Circle.area.
+	cdefs    map[string][]*def
+	cfiles   map[string][]*File // by base name, for #include
+	includes map[*File][]*File  // what each file includes, worked out once
 }
 
 type goModule struct{ name, dir string }
@@ -45,6 +51,7 @@ func Link(repo string, files []*File, goModules map[string]string) []store.FileG
 	l := &linker{
 		repo: repo, files: map[string]*File{}, packages: map[string]map[string]*def{},
 		folders: map[string][]*File{}, methods: map[string]map[string]*def{},
+		cdefs: map[string][]*def{}, cfiles: map[string][]*File{}, includes: map[*File][]*File{},
 	}
 	for dir, name := range goModules {
 		l.modules = append(l.modules, goModule{name, dir})
@@ -56,6 +63,7 @@ func Link(repo string, files []*File, goModules map[string]string) []store.FileG
 	for _, f := range files {
 		l.add(f)
 	}
+	l.cDocs()
 	graphs := make([]store.FileGraph, len(files))
 	for i, f := range files {
 		graphs[i] = l.graph(f)
@@ -101,6 +109,14 @@ func (l *linker) add(f *File) {
 		}
 	}
 	group := languageGroup(f)
+	if group == "c" {
+		l.cfiles[path.Base(f.Path)] = append(l.cfiles[path.Base(f.Path)], f)
+		for _, d := range f.defs {
+			if !strings.Contains(d.qualified, "~") {
+				l.cdefs[d.qualified] = append(l.cdefs[d.qualified], d)
+			}
+		}
+	}
 	if l.methods[group] == nil {
 		l.methods[group] = map[string]*def{}
 	}
@@ -120,6 +136,8 @@ func languageGroup(f *File) string {
 	switch f.Language {
 	case "typescript", "tsx":
 		return "javascript"
+	case "cpp":
+		return "c"
 	}
 	return f.Language
 }
@@ -190,6 +208,11 @@ func (l *linker) graph(f *File) store.FileGraph {
 // target returns the key of what c calls, or its text if that is not in the
 // repository. It returns "" if c is not a call after all.
 func (l *linker) target(f *File, c *call) (string, store.Certainty, string) {
+	if c.implicit { // only worth showing for classes in the repository
+		if v := l.eval(f, c.from, c.fun); v.kind != isDef || !v.def.isType() {
+			return "", "", ""
+		}
+	}
 	if c.reference {
 		if d := l.function(f, c); d != nil {
 			return defKey(l.repo, d), store.Possible, "passed as an argument"
@@ -205,6 +228,11 @@ func (l *linker) target(f *File, c *call) (string, store.Certainty, string) {
 			if f.Language == "go" {
 				return "", "", "" // a conversion
 			}
+			if languageGroup(f) == "c" { // a C++ constructor has the name of its class
+				if m := l.member(value{kind: isInstance, def: d}, d.name); m.kind == isDef {
+					d = m.def
+				}
+			}
 			for _, constructor := range []string{"constructor", "__init__"} {
 				if m := l.member(value{kind: isInstance, def: d}, constructor); m.kind == isDef {
 					d = m.def
@@ -212,17 +240,36 @@ func (l *linker) target(f *File, c *call) (string, store.Certainty, string) {
 				}
 			}
 		}
+		if v.guess {
+			return defKey(l.repo, d), store.Possible, "only one with this name"
+		}
 		return defKey(l.repo, d), store.Certain, "syntax"
 	case isExternal:
+		// In C++, a method can call another of its class without this->, such
+		// as a virtual one that only a subclass defines.
+		if c.fun.kind != exprName || languageGroup(f) != "c" || c.from == nil || c.from.owner == "" {
+			return v.name, store.Certain, "external"
+		}
+		if d := l.onlyMethod(f, c); d != nil {
+			return defKey(l.repo, d), store.Possible, "only method with this name"
+		}
 		return v.name, store.Certain, "external"
 	case isUnknown:
-		if c.fun.kind == exprField && !commonMethods[strings.ToLower(c.fun.name)] && len(c.fun.name) > 3 {
-			if d := l.methods[languageGroup(f)][c.fun.name]; d != nil {
+		if c.fun.kind == exprField {
+			if d := l.onlyMethod(f, c); d != nil {
 				return defKey(l.repo, d), store.Possible, "only method with this name"
 			}
 		}
 	}
 	return cmp.Or(c.text, "(unknown)"), store.Certain, "unresolved"
+}
+
+// onlyMethod returns the one method in the repository with the name c calls.
+func (l *linker) onlyMethod(f *File, c *call) *def {
+	if commonMethods[strings.ToLower(c.fun.name)] || len(c.fun.name) <= 3 {
+		return nil
+	}
+	return l.methods[languageGroup(f)][c.fun.name]
 }
 
 func (l *linker) function(f *File, c *call) *def {
@@ -254,6 +301,7 @@ type value struct {
 	def   *def
 	files []*File
 	name  string
+	guess bool // found only by its name, in a file that this one does not include
 }
 
 type valueKind int
@@ -284,7 +332,14 @@ func (l *linker) eval(f *File, from *def, e *expr) value {
 				}
 			}
 		}
-		return l.member(l.eval(f, from, e.x), e.name)
+		base := l.eval(f, from, e.x)
+		if languageGroup(f) == "c" && base.kind == isExternal && e.x.kind == exprName && e.x.name != "std" && f.vars[e.x.name] == nil {
+			// a::name, where a is a namespace
+			if v := l.cFind(f, e.name, false); v.kind == isDef {
+				return v
+			}
+		}
+		return l.member(base, e.name)
 	case exprValue:
 		switch v := l.eval(f, from, e.x); {
 		case v.kind == isDef && v.def.isType():
@@ -345,6 +400,13 @@ func (l *linker) lookup(f *File, from *def, name string) value {
 			}
 		}
 	}
+	if languageGroup(f) == "c" && from != nil && from.owner != "" && name != from.owner { // a member of the class, used without this->
+		if class := l.cFind(f, from.owner, true); class.kind == isDef {
+			if v := l.inType(class.def, name); v.kind == isDef || v.kind == isInstance {
+				return v
+			}
+		}
+	}
 	if d := f.byName[name]; d != nil {
 		return value{kind: isDef, def: d}
 	}
@@ -369,6 +431,11 @@ func (l *linker) lookup(f *File, from *def, name string) value {
 	}
 	if e := f.vars[name]; e != nil {
 		return l.eval(f, nil, e)
+	}
+	if languageGroup(f) == "c" {
+		if v := l.cFind(f, name, false); v.kind == isDef {
+			return v
+		}
 	}
 	return value{kind: isExternal, name: name} // such as console or len
 }
@@ -415,6 +482,11 @@ func (l *linker) inType(d *def, name string) value {
 	}
 	if d.file.Language == "go" { // methods can be in another file of the package
 		if v := l.inPackage(path.Dir(d.file.Path), d.qualified+"."+name, true); v.kind == isDef {
+			return v
+		}
+	}
+	if languageGroup(d.file) == "c" { // a method defined outside its class, in another file
+		if v := l.cFind(d.file, d.qualified+"."+name, false); v.kind == isDef {
 			return v
 		}
 	}
@@ -531,6 +603,10 @@ func (l *linker) resolve(f *File, module string) []*File {
 		}
 	case "python":
 		return l.resolvePython(f, module)
+	case "c":
+		if found := l.resolveInclude(f, module); found != nil {
+			return []*File{found}
+		}
 	case "javascript":
 		dir := path.Dir(f.Path)
 		if strings.HasPrefix(module, ".") {
@@ -611,4 +687,146 @@ func (l *linker) resolvePython(f *File, module string) []*File {
 		}
 	}
 	return nil
+}
+
+// resolveInclude finds the file that #include "name" or #include <name> loads.
+// Build files say where to look, but kadi does not read them, so it looks next
+// to the file, then in each folder above it and their include and src folders,
+// and last for the only file anywhere that ends with name.
+func (l *linker) resolveInclude(f *File, module string) *File {
+	system := strings.HasPrefix(module, "<")
+	name := strings.Trim(module, "<>")
+	if name == "" {
+		return nil
+	}
+	try := func(n string) *File {
+		if m := l.files[n]; m != nil && m != f && languageGroup(m) == "c" {
+			return m
+		}
+		return nil
+	}
+	dir := path.Dir(f.Path)
+	if !system {
+		if m := try(path.Join(dir, name)); m != nil {
+			return m
+		}
+	}
+	for ; ; dir = path.Dir(dir) {
+		for _, n := range []string{path.Join(dir, name), path.Join(dir, "include", name), path.Join(dir, "src", name)} {
+			if m := try(n); m != nil {
+				return m
+			}
+		}
+		if dir == "." {
+			break
+		}
+	}
+	if strings.Contains(name, "..") {
+		return nil
+	}
+	var found *File
+	for _, m := range l.cfiles[path.Base(name)] {
+		if m != f && (m.Path == name || strings.HasSuffix(m.Path, "/"+name)) {
+			if found != nil {
+				return nil // more than one, so no way to tell
+			}
+			found = m
+		}
+	}
+	return found
+}
+
+// included returns the files that f includes, and the files they include.
+func (l *linker) included(f *File) []*File {
+	if list, ok := l.includes[f]; ok {
+		return list
+	}
+	l.includes[f] = nil // stops loops
+	seen := map[*File]bool{f: true}
+	var list []*File
+	queue := []*File{f}
+	for len(queue) > 0 && len(list) < 500 {
+		next := queue[0]
+		queue = queue[1:]
+		for _, i := range next.imports {
+			if m := l.resolveInclude(next, i.module); m != nil && !seen[m] {
+				seen[m] = true
+				list = append(list, m)
+				queue = append(queue, m)
+			}
+		}
+	}
+	l.includes[f] = list
+	return list
+}
+
+// cFind finds a C or C++ function or type by qualified name. It prefers f
+// itself, then the files it includes, then the source file that goes with one
+// of those headers (shape.cpp for shape.h), then the same folder. Failing
+// that, the only one with this name anywhere is a guess.
+func (l *linker) cFind(f *File, name string, typeOnly bool) value {
+	var all []*def
+	for _, d := range l.cdefs[name] {
+		if !typeOnly || d.isType() {
+			all = append(all, d)
+		}
+	}
+	if len(all) == 0 {
+		return value{kind: isMissing}
+	}
+	pick := func(ok func(*File) bool) *def {
+		for _, d := range all {
+			if ok(d.file) {
+				return d
+			}
+		}
+		return nil
+	}
+	if d := pick(func(m *File) bool { return m == f }); d != nil {
+		return value{kind: isDef, def: d}
+	}
+	included := l.included(f)
+	if d := pick(func(m *File) bool { return slices.Contains(included, m) }); d != nil {
+		return value{kind: isDef, def: d}
+	}
+	// For a header, the source files that include it.
+	if d := pick(func(m *File) bool { return slices.Contains(l.included(m), f) }); d != nil {
+		return value{kind: isDef, def: d}
+	}
+	stem := func(name string) string { return strings.TrimSuffix(path.Base(name), path.Ext(name)) }
+	pairs := map[string]bool{stem(f.Path): true}
+	for _, m := range included {
+		pairs[stem(m.Path)] = true
+	}
+	if d := pick(func(m *File) bool { return pairs[stem(m.Path)] }); d != nil {
+		return value{kind: isDef, def: d}
+	}
+	// Failing that, a guess, if only one has the name in this folder or anywhere.
+	var near []*def
+	for _, d := range all {
+		if path.Dir(d.file.Path) == path.Dir(f.Path) {
+			near = append(near, d)
+		}
+	}
+	if len(near) == 1 {
+		return value{kind: isDef, def: near[0], guess: true}
+	}
+	if len(near) == 0 && len(all) == 1 {
+		return value{kind: isDef, def: all[0], guess: true}
+	}
+	return value{kind: isMissing}
+}
+
+// cDocs gives a C or C++ function without a comment the comment on its
+// declaration, which is usually in a header.
+func (l *linker) cDocs() {
+	for _, f := range l.files {
+		for name, doc := range f.protos {
+			for _, d := range l.cdefs[name] {
+				if d.doc == "" && (d.file == f || slices.Contains(l.included(d.file), f) || slices.Contains(l.included(f), d.file)) {
+					d.doc = doc
+				}
+			}
+		}
+	}
 }
