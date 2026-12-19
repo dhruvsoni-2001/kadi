@@ -8,7 +8,7 @@ const map = {
   circles: [], lines: [], order: [],
   camera: { x: 0, y: 0, k: 1 },
   hidden: new Set(), // kinds that the user switched off
-  hover: "", marks: null, moving: null, waiting: false, boxes: [],
+  hover: "", marks: null, moving: null, waiting: false, boxes: [], layouts: 0,
   colors: {}, settings: { lines: 1, by: "kind" },
   onchoose: () => {}, oncircle: () => {}, onempty: () => {},
 
@@ -41,8 +41,7 @@ const map = {
     // A picture drawn for a wide box is laid out again for a tall one, and the
     // other way round, so a narrow window does not get a thin strip.
     if (!first && this.input && (w > h * 1.25) !== this.wide) {
-      this.set(this.input.bubbles, this.input.lines);
-      this.fit(null, true);
+      this.set(this.input.bubbles, this.input.lines).then((done) => done && this.fit(null, true));
     } else if (first) this.fit(null, true);
     else {
       // Keep what was in view in view: the zoom follows the smaller side.
@@ -56,11 +55,14 @@ const map = {
   toScreen(x, y) { return { x: (x - this.camera.x) * this.camera.k + this.width / 2, y: (y - this.camera.y) * this.camera.k + this.height / 2 }; },
 
   // set shows other bubbles. What was there before glides to its new place.
-  set(bubbles, lines) {
+  // It says false if other bubbles came before it was done.
+  async set(bubbles, lines) {
+    const mine = ++this.layouts;
     const sized = bubbles.map((b) => ({ id: b.id, parent: b.parent, size: sizeOf(b) }));
     this.input = { bubbles, lines };
     this.wide = (this.width || 2) > (this.height || 1) * 1.25;
-    const { places, circles } = arrange(sized, lines, this.wide);
+    const { places, circles } = await layOut(sized, lines, this.wide);
+    if (mine !== this.layouts) return false;
     const before = this.nodes, circlesBefore = new Map(this.circles.map((c) => [c.id, c]));
     this.nodes = new Map(bubbles.map((b) => {
       const at = places.get(b.id);
@@ -94,6 +96,7 @@ const map = {
     this.hover = "";
     if (before.size && !calm) this.glide = performance.now();
     this.draw();
+    return true;
   },
 
   // fit moves the camera to a list of places, or to everything.

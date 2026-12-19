@@ -265,7 +265,7 @@ func (s *Server) list(r *http.Request) (any, error) {
 // if it changes.
 func (s *Server) impact(r *http.Request) (any, error) {
 	found, more, err := s.engine.Store.Reach(r.Context(), r.FormValue("key"), store.In, impactDepth, maxImpact,
-		store.Calls, store.Imports, "EXTENDS", "MENTIONS")
+		store.Calls, store.Imports, "EXTENDS", "MENTIONS", "REFERENCES", "STORED_IN")
 	if err != nil {
 		return nil, err
 	}
@@ -342,6 +342,8 @@ func (s *Server) item(r *http.Request) (any, error) {
 		{"Imports", store.Out, store.Imports}, {"Imported by", store.In, store.Imports},
 		{"Extends", store.Out, "EXTENDS"}, {"Extended by", store.In, "EXTENDS"},
 		{"Mentions", store.Out, "MENTIONS"}, {"Mentioned in", store.In, "MENTIONS"},
+		{"Stored in", store.Out, "STORED_IN"}, {"Holds", store.In, "STORED_IN"},
+		{"References", store.Out, "REFERENCES"}, {"Referenced by", store.In, "REFERENCES"},
 	} {
 		found, more, err := s.engine.Store.Reach(ctx, n.Key, q.direction, 1, maxRelated, q.relation)
 		if err != nil {

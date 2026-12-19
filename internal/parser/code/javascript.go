@@ -121,15 +121,34 @@ func (w *walker) jsCall(n *ts.Node, s scope) {
 	w.visitAll(fun, s)
 	before := len(w.file.calls)
 	w.arguments(arguments, s)
-	if jsRoute.MatchString(w.short(n, maxCondition)) {
+	var routeMethod, routePath string
+	if short := w.short(n, maxCondition); jsRoute.MatchString(short) {
+		if m := jsRouteCall.FindStringSubmatch(short); m != nil {
+			routeMethod, routePath = strings.ToUpper(m[1]), m[2]
+			if routeMethod == "ALL" {
+				routeMethod = "ANY"
+			}
+		}
+		var handler *call // the last function passed; those before are middleware
 		for _, c := range w.file.calls[before:] {
 			c.route = c.reference
+			if c.reference {
+				handler = c
+			}
+		}
+		if handler != nil {
+			handler.routeMethod, handler.routePath = routeMethod, routePath
+			routeMethod = ""
 		}
 	}
 	if s.def == nil && jsTest.MatchString(text) {
 		return // the calls inside the test are kept
 	}
-	w.addCall(n, w.expression(fun, s), text, s)
+	c := w.addCall(n, w.expression(fun, s), text, s)
+	w.jsRequestParts(c, arguments, s)
+	if routeMethod != "" { // the handler is written in place, so it has no name
+		c.routeMethod, c.routePath = routeMethod, routePath
+	}
 }
 
 // jsString returns the text inside a quoted string, or "".
@@ -238,12 +257,14 @@ func (w *walker) jsFunction(n, value *ts.Node, s scope, name, kind string) {
 	body := value.ChildByFieldName("body")
 	d := w.addDef(n, body, s, name, kind)
 	d.returns = []*expr{w.typed(value.ChildByFieldName("return_type"))}
+	d.params = w.jsParamNames(value)
 	inner := s.inside(d)
 	if s.class != nil {
 		inner.vars["this"] = wrap(exprValue, "", &expr{kind: exprName, name: s.class.qualified})
 		inner.vars["super"] = &expr{kind: exprSuper, name: s.class.qualified}
 	}
 	w.jsParameters(value, inner)
+	w.jsReturnText(d, body, inner)
 	w.visit(body, inner)
 }
 
@@ -293,7 +314,9 @@ func (w *walker) jsVariable(n *ts.Node, s scope) {
 	w.visit(value, s)
 	w.hide(name, s)
 	if name.Kind() == "identifier" {
-		if t := n.ChildByFieldName("type"); t != nil {
+		if text := w.jsText(value, s, 0); text != "" { // an address kept for later
+			s.vars[w.text(name)] = &expr{kind: exprString, name: text}
+		} else if t := n.ChildByFieldName("type"); t != nil {
 			s.vars[w.text(name)] = w.typed(t)
 		} else {
 			s.vars[w.text(name)] = w.expression(value, s)
@@ -382,6 +405,15 @@ func (w *walker) jsClass(n *ts.Node, s scope) {
 		name = "default"
 	}
 	d := w.addDef(n, body, s, name, "class")
+	decorators := fields(n, "decorator")
+	if p := n.Parent(); p != nil && p.Kind() == "export_statement" {
+		decorators = append(fields(p, "decorator"), decorators...)
+	}
+	for _, c := range decorators {
+		if name, address, ok := w.decoratorCall(&c); ok && name == "Controller" { // NestJS
+			d.httpPath = address
+		}
+	}
 	for _, heritage := range named(n) {
 		if heritage.Kind() != "class_heritage" {
 			continue
@@ -412,12 +444,23 @@ func (w *walker) jsClass(n *ts.Node, s scope) {
 	}
 	members := s
 	members.class = d
+	method, address := "", ""
 	for _, m := range named(body) {
 		value := m.ChildByFieldName("value")
 		field := w.text(m.ChildByFieldName("name")) + w.text(m.ChildByFieldName("property")) // TypeScript or JavaScript
 		switch {
+		case m.Kind() == "decorator":
+			if name, text, ok := w.decoratorCall(&m); ok && nestRoute[name] != "" {
+				method, address = nestRoute[name], text
+			}
+			w.visit(&m, s)
 		case m.Kind() == "method_definition":
+			before := len(w.file.defs)
 			w.jsFunction(&m, &m, members, field, "method")
+			if method != "" && len(w.file.defs) > before {
+				w.file.defs[before].http, w.file.defs[before].httpPath = method, address
+			}
+			method, address = "", ""
 		case isJSFunction(value):
 			w.jsFunction(&m, value, members, field, "method")
 		case value != nil:

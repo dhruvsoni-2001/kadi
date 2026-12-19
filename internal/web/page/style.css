@@ -73,6 +73,7 @@ main { grid-row: 2; grid-column: 1; position: relative; min-width: 0; overflow: 
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; z-index: 4;
 }
 #message:empty { display: none; }
+#message { cursor: pointer; }
 #tools { position: absolute; left: 10px; top: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
 #tools button { pointer-events: auto; }
 #legend { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -179,7 +180,6 @@ td button { padding: 0; background: none; border: 0; text-align: left; white-spa
 tr:hover td, tr.now td { background: var(--raised); }
 
 body.app { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
-body.app #message { position: fixed; bottom: 64px; z-index: 6; }
 #dock { grid-column: 1 / -1; min-width: 0; background: var(--panel); border-top: 1px solid var(--line); }
 #grip { height: 6px; cursor: ns-resize; touch-action: none; }
 #grip:hover { background: var(--line); }

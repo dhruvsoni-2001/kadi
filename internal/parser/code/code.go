@@ -52,6 +52,13 @@ type def struct {
 	fields    map[string]*expr // what the fields of a class or struct hold
 	bases     []*expr
 	calls     int // how many calls have a position so far
+
+	params   []string // names of the parameters, "" for patterns
+	http     string   // the method of the web route it handles, such as POST
+	httpPath string   // the address of that route, or for a class the start of its routes
+	wrapper  *wrapper // set if it sends requests to an address its caller gives
+	// returnText is the address it returns, with marks for its parameters.
+	returnText string
 }
 
 func (d *def) isType() bool { return d.kind != "function" && d.kind != "method" && d.kind != "macro" }
@@ -74,6 +81,7 @@ const (
 	exprCall                    // the result of calling x
 	exprValue                   // a value of type x
 	exprSuper                   // the parent of class name
+	exprString                  // a string; name holds its text, as jsText gives it
 )
 
 var unknown = &expr{}
@@ -101,7 +109,12 @@ type call struct {
 	timing    store.Timing
 	reference bool // a function passed as an argument, so not called here
 	implicit  bool // C++: a constructor run by a declaration such as Circle c(2)
-	route     bool // the function passed handles a web route
+
+	urls        []string // the strings passed, by position, as jsText gives them
+	httpMethod  string   // given as {method: "POST"}
+	routeMethod string   // set if this adds a web route, as app.get("/path", handler) does
+	routePath   string
+	route       bool // the function passed handles a web route
 }
 
 type importing struct {
@@ -129,6 +142,8 @@ func Language(name string) string {
 		return "c" // Parse looks inside a .h file for C++
 	case ".cc", ".cpp", ".cxx", ".c++", ".hh", ".hpp", ".hxx", ".h++", ".ipp", ".inl", ".tpp":
 		return "cpp"
+	case ".prisma":
+		return "prisma"
 	}
 	return ""
 }
@@ -145,6 +160,10 @@ func Parse(name, source string) (*File, error) {
 	f := &File{
 		Path: name, Language: Language(name), Lines: strings.Count(source, "\n") + 1,
 		exports: map[string]string{}, byName: map[string]*def{},
+	}
+	if f.Language == "prisma" {
+		parsePrisma(f, source)
+		return f, nil
 	}
 	if f.Language == "c" && strings.EqualFold(path.Ext(name), ".h") && cppHeader.MatchString(source) {
 		f.Language = "cpp"

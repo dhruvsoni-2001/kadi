@@ -314,7 +314,12 @@ func (w *walker) comment(n *ts.Node) string {
 	}
 	var comments []string
 	row := n.StartPosition().Row
-	for c := n.PrevSibling(); c != nil && c.Kind() == "comment" && c.EndPosition().Row+1 >= row && len(comments) < 100; c = c.PrevSibling() {
+	first := n.PrevSibling()
+	for first != nil && first.Kind() == "decorator" { // TypeScript: the comment comes before @Decorator()
+		row = first.StartPosition().Row
+		first = first.PrevSibling()
+	}
+	for c := first; c != nil && c.Kind() == "comment" && c.EndPosition().Row+1 >= row && len(comments) < 100; c = c.PrevSibling() {
 		// A comment after code belongs to that code.
 		if p := c.PrevSibling(); p != nil && p.Kind() != "comment" && p.EndPosition().Row == c.StartPosition().Row {
 			break
