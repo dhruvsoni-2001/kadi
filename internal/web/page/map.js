@@ -10,7 +10,7 @@ const map = {
   hidden: new Set(), // kinds that the user switched off
   hover: "", marks: null, moving: null, waiting: false, boxes: [], layouts: 0,
   colors: {}, settings: { lines: 1, by: "kind" },
-  onchoose: () => {}, oncircle: () => {}, onempty: () => {},
+  onchoose: () => {}, oncircle: () => {}, onempty: () => {}, onthread: () => {},
 
   start(canvas) {
     this.canvas = canvas;
@@ -23,7 +23,7 @@ const map = {
   // recolor reads the colours of the theme.
   recolor() {
     const style = getComputedStyle(document.documentElement);
-    for (const name of ["space", "panel", "line", "text", "quiet", "folder", "file", "code", "type", "section", "more", "strong", "link", "rest", "faded"]) {
+    for (const name of ["space", "panel", "line", "text", "quiet", "folder", "file", "code", "type", "section", "more", "strong", "from", "rest", "faded"]) {
       this.colors[name] = style.getPropertyValue("--" + name).trim();
     }
     this.colors.size = parseFloat(style.fontSize);
@@ -91,7 +91,7 @@ const map = {
       let i = 0;
       while (i < a.length && a[i] === b[i]) i++;
       const by = a[i] || b[i] ? [a[i] || from, b[i] || to] : null;
-      return [{ from, to, by, kind, width: weight ? Math.min(4.5, 1.1 + Math.log10(weight)) : 1 }];
+      return [{ from, to, by, kind, counts: l, width: weight ? Math.min(4.5, 1.1 + Math.log10(weight)) : 1 }];
     });
     this.hover = "";
     if (before.size && !calm) this.glide = performance.now();
@@ -222,8 +222,8 @@ const map = {
     if (n.kind === "file" || n.kind === "folder") pen.roundRect(n.sx - r * 0.88, n.sy - r * 0.88, r * 1.76, r * 1.76, r * 0.3);
     else if (n.kind === "type") { pen.moveTo(n.sx, n.sy - r * 1.15); pen.lineTo(n.sx + r * 1.15, n.sy); pen.lineTo(n.sx, n.sy + r * 1.15); pen.lineTo(n.sx - r * 1.15, n.sy); pen.closePath(); }
     else pen.arc(n.sx, n.sy, r, 0, 7);
-    const distance = marks?.far?.get(n.b.id);
-    pen.fillStyle = distance ? `color-mix(in oklab, ${colors.strong} ${[100, 72, 50, 36][distance - 1]}%, ${colors.space})` : this.colorOf(n);
+    const distance = marks?.far?.get(n.b.id), tone = marks?.before?.has(n.b.id) ? colors.from : colors.strong;
+    pen.fillStyle = distance ? `color-mix(in oklab, ${tone} ${[100, 72, 50, 36][distance - 1]}%, ${colors.space})` : this.colorOf(n);
     pen.fill();
     if (marks?.main.has(n.b.id)) {
       pen.strokeStyle = colors.space; pen.lineWidth = 2; pen.stroke();
@@ -247,6 +247,7 @@ const map = {
     // Many lines at once would hide each other and the rest.
     const many = Math.min(1, Math.sqrt(500 / this.lines.length)), rest = many * colors.rest * (strong > 1 ? 1.35 : 1);
     const arrows = this.lines.length < 700;
+    for (const l of this.lines) l.hit = null;
     for (const front of marks ? [false, true] : [false]) {
       for (const l of this.lines) {
         const { from: a, to: b } = l;
@@ -265,7 +266,9 @@ const map = {
         const size = l.width * strong * (main ? 1.35 : 0.5 + many / 2), head = arrows || main ? 4.5 + size * 1.6 : 0;
         const [x1, y1] = ends(a, a.sr, px, py), [x2, y2] = ends(b, b.sr * (b.kind === "type" ? 1.15 : 1) + 1, qx, qy), [x3, y3] = ends(b, b.sr + 1 + head, qx, qy);
         pen.globalAlpha = main ? 1 : marks ? Math.max(0.05, Math.min(0.25, 120 / this.lines.length)) : l.kind === "contains" ? rest * 0.8 : rest;
-        pen.strokeStyle = pen.fillStyle = tint[l.kind];
+        // A traced thread shows its way: what leads in has one colour, what leads out another.
+        pen.strokeStyle = pen.fillStyle = main && marks.up ? (marks.up.has(a.b.id + " " + b.b.id) ? colors.from : colors.strong) : tint[l.kind];
+        l.hit = [x1, y1, px, py, qx, qy, x3, y3];
         pen.lineWidth = size;
         pen.setLineDash(l.kind === "contains" ? [2, 4] : []);
         pen.beginPath(); pen.moveTo(x1, y1); pen.bezierCurveTo(px, py, qx, qy, x3, y3); pen.stroke();
@@ -356,6 +359,47 @@ const map = {
     }
   },
 
+  // trace marks everything that leads to the things in ids, and everything they
+  // lead to, step by step: where something comes from and where it goes.
+  trace(ids, most = 8) {
+    const out = new Map(), into = new Map();
+    for (const l of this.lines) {
+      if (l.kind === "contains" || this.hidden.has(l.kind)) continue;
+      (out.get(l.from.b.id) || out.set(l.from.b.id, []).get(l.from.b.id)).push(l);
+      (into.get(l.to.b.id) || into.set(l.to.b.id, []).get(l.to.b.id)).push(l);
+    }
+    const chosen = new Set(ids), near = new Set(ids), far = new Map(), steps = new Set(), up = new Set(), after = new Set(), before = new Set();
+    const walk = (links, forward) => {
+      const seen = new Set(ids);
+      let edge = [...ids];
+      for (let depth = 1; edge.length && depth <= most; depth++) {
+        const next = [];
+        for (const id of edge) {
+          for (const l of links.get(id) || []) {
+            const other = forward ? l.to.b.id : l.from.b.id, key = l.from.b.id + " " + l.to.b.id;
+            steps.add(key);
+            if (!forward && !(chosen.has(l.from.b.id) && chosen.has(l.to.b.id))) up.add(key); // a chosen thread leads out
+            if (seen.has(other)) continue;
+            seen.add(other); near.add(other); next.push(other);
+            (forward ? after : before).add(other);
+            far.set(other, Math.min(far.get(other) || 9, depth, 4));
+          }
+        }
+        edge = next;
+      }
+    };
+    walk(out, true);
+    walk(into, false);
+    for (const id of ids) { far.delete(id); after.delete(id); before.delete(id); }
+    for (const id of after) before.delete(id); // on both sides: it goes there too
+    return { main: new Set(ids), near, far, steps, up, before, after };
+  },
+
+  // thread marks one line and its two ends.
+  thread(from, to) {
+    return { main: new Set([from, to]), near: new Set([from, to]), steps: new Set([from + " " + to]) };
+  },
+
   // around marks a thing and what it is linked to.
   around(id) {
     const near = new Set([id]);
@@ -375,6 +419,20 @@ const map = {
       if (d < least) { least = d; best = n; }
     }
     if (best) return { node: best.b.id };
+    // A line is chosen near its curve, which is drawn as a cubic Bezier.
+    let line = null, closest = 6;
+    for (const l of this.lines) {
+      if (!l.hit || l.kind === "contains") continue;
+      const [x1, y1, px, py, qx, qy, x2, y2] = l.hit;
+      if (x < Math.min(x1, px, qx, x2) - 6 || x > Math.max(x1, px, qx, x2) + 6 || y < Math.min(y1, py, qy, y2) - 6 || y > Math.max(y1, py, qy, y2) + 6) continue;
+      for (let i = 0; i <= 20; i++) {
+        const t = i / 20, u = 1 - t;
+        const d = Math.hypot(u * u * u * x1 + 3 * u * u * t * px + 3 * u * t * t * qx + t * t * t * x2 - x,
+          u * u * u * y1 + 3 * u * u * t * py + 3 * u * t * t * qy + t * t * t * y2 - y);
+        if (d < closest) { closest = d; line = l; }
+      }
+    }
+    if (line) return { line };
     for (let i = this.circles.length - 1; i >= 0; i--) {
       const c = this.circles[i];
       if (c.seen && Math.hypot(c.sx - x, c.sy - y) < c.sr) return { circle: c.id };
@@ -395,8 +453,8 @@ const map = {
     canvas.addEventListener("pointermove", (e) => {
       const now = place(e), last = held.get(e.pointerId);
       if (!last) {
-        const id = this.at(now.x, now.y).node || "";
-        canvas.style.cursor = id ? "pointer" : "grab";
+        const found = this.at(now.x, now.y), id = found.node || "";
+        canvas.style.cursor = id || found.line ? "pointer" : "grab";
         if (id !== this.hover) { this.hover = id; this.draw(); }
         return;
       }
@@ -417,8 +475,8 @@ const map = {
       const at = held.get(e.pointerId);
       held.delete(e.pointerId);
       if (!at || held.size || moved > 4 || e.type === "pointercancel") return;
-      const { node, circle } = this.at(at.x, at.y);
-      if (node) this.onchoose(node); else if (circle) this.oncircle(circle); else this.onempty();
+      const { node, circle, line } = this.at(at.x, at.y);
+      if (node) this.onchoose(node); else if (line) this.onthread(line); else if (circle) this.oncircle(circle); else this.onempty();
     };
     canvas.addEventListener("pointerup", release);
     canvas.addEventListener("pointercancel", release);

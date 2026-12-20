@@ -5,6 +5,7 @@ Notable changes to kadi, newest first.
 ## Unreleased
 
 ### Added
+- On the map, a line can be chosen: the panel says what runs from one place to the other, such as "From src to backend: 226 calls". "Follow its threads", on a line, a thing or a group, lights every line that leads to it and away from it, step by step: lines in are cyan, lines out are yellow, and the colour fades with distance. The panel lists where it comes from and where it leads.
 - Web routes and databases join the graph, so a request can be followed from the page that sends it to the table it changes.
   - Routes are nodes of their own, such as `POST /auth/login`, that call the function handling them. kadi reads NestJS controllers (with `setGlobalPrefix`), Next.js `route.ts` files and `pages/api`, Express (`app.get("/x", handler)`), FastAPI and Flask. Handlers are listed where the code can start.
   - A request through `fetch`, `axios.post` and the like links to the route with the same method and address. So does a call to your own function that passes the address on, such as `backendFetch("/auth/login", { method: "POST" })`, including the base address it adds. Parts like `:id`, `[id]`, `{id}` and `${id}` match any value. These links are marked possible, as the real address comes from settings. Addresses on other computers, and paths kadi can't work out, are left unlinked rather than guessed.
