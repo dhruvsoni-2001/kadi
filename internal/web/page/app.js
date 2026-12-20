@@ -21,6 +21,8 @@ let reading = ""; // what the panel shows
 let reads = ""; // what kind of panel: "", "group", "facts" or "item"
 let flow = null; // {key, name, steps, hidden, more, at, timer}
 let impact = null; // {key, far: Map of key to distance}
+let traced = null; // {ids, name}: the threads followed from these bubbles
+let thread = null; // {from, to}: the line that is chosen
 let asked = 0; // counts pictures, so that a late answer is ignored
 
 // element makes an HTML element. Text is always set as text, never as HTML,
@@ -150,6 +152,8 @@ function mark() {
     far.delete(main);
     return map.mark({ main: new Set([main]), near: new Set([main, ...far.keys()]), far });
   }
+  if (traced) return map.mark(map.trace(traced.ids.filter((id) => bubbles.has(id))));
+  if (thread && bubbles.has(thread.from) && bubbles.has(thread.to)) return map.mark(map.thread(thread.from, thread.to));
   if (bubbles.has(selected)) return map.mark(map.around(selected));
   map.mark(selected ? { main: new Set([selected]), near: new Set([...bubbles.values()].filter((b) => within(b, selected)).map((b) => b.id)) } : null);
 }
@@ -290,6 +294,7 @@ function groupPanel(id) {
     element("div", { className: "actions" },
       b ? button("Open", () => openGroup(id)) : button("Close", () => closeGroup(id)),
       own && button("About this file", () => choose(own.id)),
+      b && button("Follow its threads", () => follow([id], path.slice(path.lastIndexOf("/") + 1))),
       button("See its layers", guard(async () => { views.group = id; await setMode("layers"); await groupFacts(id); remember(); }))),
     b && quiet(facts(b) + "."), b?.about && element("p", {}, b.about),
     inside.length > 0 && element("h3", {}, "Inside"), ...listOf(inside));
@@ -330,7 +335,8 @@ async function itemPanel(key) {
     element("div", { className: "actions" },
       item.related.some((r) => r.title === "Calls") && button("Play what it runs", () => play(key, name)),
       used && button("What could break", () => breaks(key, name)),
-      button("Show on the map", () => find(key))),
+      button("Show on the map", () => find(key)),
+      mode === "map" && bubbleOf(key) && button("Follow its threads", () => follow([bubbleOf(key)], name))),
     item.doc && element("p", {}, item.doc),
     ...item.related.flatMap((r) => [
       element("h3", {}, r.title + " (" + r.items.length + (r.more ? "+" : "") + ")"), ...r.items.map((t) => row(t)),
@@ -338,6 +344,50 @@ async function itemPanel(key) {
     code.length > 0 && element("h3", {}, prose ? "Text" : "Code"),
     code.length > 0 && element("pre", { tabIndex: 0, className: prose ? "prose" : "" }, ...code),
     item.codeMore > 0 && quiet(number(item.codeMore, "more line", "more lines") + " in " + item.path));
+}
+
+/* Threads */
+
+const nameOf = (id) => bubbles.get(id)?.label || id.slice(id.indexOf(":") + 1);
+
+// chooseThread selects a line: what runs from one place to another.
+function chooseThread(line) {
+  if (flow || impact) return;
+  stop();
+  selected = "";
+  const from = line.from.b.id, to = line.to.b.id, c = line.counts;
+  thread = { from, to };
+  mark();
+  reading = from + " " + to; reads = "thread";
+  const parts = [[c.calls, "call", "calls"], [c.imports, "import", "imports"], [c.other, "other link", "other links"]].filter(([n]) => n > 0).map(([n, one, many]) => number(n, one, many));
+  show(element("h2", {}, nameOf(from) + " → " + nameOf(to)),
+    quiet(parts.length ? "From " + nameOf(from) + " to " + nameOf(to) + ": " + parts.join(", ") + "." : nameOf(to) + " is inside " + nameOf(from) + "."),
+    element("div", { className: "actions" },
+      button("Follow this thread", () => follow([from, to], nameOf(from) + " → " + nameOf(to))),
+      button("Done", () => { stop(); mark(); overview(); })),
+    element("h3", {}, "From"), ...listOf([line.from.b]),
+    element("h3", {}, "To"), ...listOf([line.to.b]));
+}
+
+// follow shows every thread that leads to some places and away from them, as far
+// as the map goes: where the data comes from and where it goes.
+function follow(ids, name) {
+  if (mode !== "map") return;
+  stop();
+  selected = "";
+  traced = { ids, name };
+  mark();
+  const { before, after, far } = map.marks;
+  map.fit([...map.marks.near].map((id) => map.nodes.get(id)).filter(Boolean));
+  reading = ids.join(" "); reads = "threads";
+  const list = (set) => [...set].map((id) => bubbles.get(id)).filter(Boolean).sort((a, b) => far.get(a.id) - far.get(b.id) || b.uses - a.uses);
+  show(element("h2", {}, "Threads of " + name),
+    quiet(before.size || after.size
+      ? number(before.size, "place leads", "places lead") + " here, and it leads on to " + number(after.size, "place", "places") + ". Lines into it are " + (document.documentElement.dataset.theme === "light" ? "teal" : "cyan") + ", lines out of it are " + (document.documentElement.dataset.theme === "light" ? "pink" : "yellow") + "; stronger colour means closer. Open groups to follow a thread inside them."
+      : "Nothing on the map leads here or away from here. Open groups to see the threads inside them."),
+    element("div", { className: "actions" }, button("Done", () => { stop(); mark(); overview(); })),
+    after.size > 0 && element("h3", {}, "Leads to (" + after.size + ")"), ...listOf(list(after), (b) => choose(b.id)),
+    before.size > 0 && element("h3", {}, "Comes from (" + before.size + ")"), ...listOf(list(before), (b) => choose(b.id)));
 }
 
 /* What could break */
@@ -429,7 +479,7 @@ function pause() {
 // stop ends the flow and the impact.
 function stop() {
   if (flow) clearInterval(flow.timer);
-  flow = impact = null;
+  flow = impact = traced = thread = null;
   player();
 }
 
@@ -611,6 +661,7 @@ $("picture").addEventListener("wheel", () => { clearTimeout(past.wait); past.wai
 /* Starting */
 
 map.onchoose = choose;
+map.onthread = chooseThread;
 map.oncircle = (id) => {
   if (flow || impact) return;
   selected = id;
