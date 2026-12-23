@@ -5,6 +5,7 @@ Notable changes to kadi, newest first.
 ## Unreleased
 
 ### Added
+- A sidebar on the left with the folders as a tree, opened one folder or file at a time. Choosing something there shows it on the map and in the details panel, and what is chosen on the map is marked in the tree. It works with the arrow keys, hides with the Explorer button or Ctrl+B, and its width can be changed. Folders, Files, Everything and the show-or-hide buttons moved into it, off the map.
 - On the map, a line can be chosen: the panel says what runs from one place to the other, such as "From src to backend: 226 calls". "Follow its threads", on a line, a thing or a group, lights every line that leads to it and away from it, step by step: lines in are cyan, lines out are yellow, and the colour fades with distance. The panel lists where it comes from and where it leads.
 - Web routes and databases join the graph, so a request can be followed from the page that sends it to the table it changes.
   - Routes are nodes of their own, such as `POST /auth/login`, that call the function handling them. kadi reads NestJS controllers (with `setGlobalPrefix`), Next.js `route.ts` files and `pages/api`, Express (`app.get("/x", handler)`), FastAPI and Flask. Handlers are listed where the code can start.

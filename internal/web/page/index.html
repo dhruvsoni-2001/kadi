@@ -10,6 +10,7 @@
 </head>
 <body>
 <header>
+  <button id="explorer" type="button" title="Show or hide the folder tree (Ctrl+B)">Explorer</button>
   <div id="steps" role="group" aria-label="History">
     <button id="back" type="button" aria-label="Back" title="Back (Alt+Left)" disabled>&larr;</button>
     <button id="forward" type="button" aria-label="Forward" title="Forward (Alt+Right)" disabled>&rarr;</button>
@@ -46,10 +47,9 @@
     </div>
   </details>
 </header>
-<main>
-  <div id="picture"><canvas tabindex="0" role="img" aria-label="Map of the graph. The panel beside it lists the same things."></canvas></div>
-  <div id="board" tabindex="-1" hidden></div>
+<nav id="sidebar" aria-label="Explorer">
   <div id="tools">
+    <h2>Show</h2>
     <div id="detail" role="group" aria-label="How much to open">
       <button type="button" data-detail="folders" title="The largest folders are open">Folders</button>
       <button type="button" data-detail="files" title="Every folder is open">Files</button>
@@ -57,6 +57,13 @@
     </div>
     <div id="legend" role="group" aria-label="Show or hide"></div>
   </div>
+  <h2>Folder</h2>
+  <div id="tree" role="tree" aria-label="Folders and files"></div>
+</nav>
+<div id="divide" role="separator" aria-orientation="vertical" aria-label="Width of the folder tree" tabindex="0"></div>
+<main>
+  <div id="picture"><canvas tabindex="0" role="img" aria-label="Map of the graph. The panel beside it lists the same things."></canvas></div>
+  <div id="board" tabindex="-1" hidden></div>
   <div id="zoom">
     <button type="button" id="closer" aria-label="Zoom in" title="Zoom in (+)">+</button>
     <button type="button" id="further" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
@@ -89,6 +96,7 @@
 <script src="map.js"></script>
 <script src="views.js"></script>
 <script src="desk.js"></script>
+<script src="tree.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

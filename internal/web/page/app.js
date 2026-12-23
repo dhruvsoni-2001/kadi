@@ -135,6 +135,7 @@ function bubbleOf(key) {
 
 // mark brings forward what belongs to the choice, the flow or the impact.
 function mark() {
+  tree.mark(selected, bubbles.get(selected)?.parent).catch((problem) => say(problem.message));
   if (mode !== "map") return views.mark();
   if (flow) {
     const near = new Set([bubbleOf(flow.key), ...flow.steps.map((s) => bubbleOf(s.key))]), steps = new Set();
@@ -242,6 +243,31 @@ const pick = guard(async (key) => {
   await itemPanel(key);
   remember();
 });
+
+// locate shows what was chosen in the folder tree, on the map or in the view
+// that is open.
+async function locate(b) {
+  if (mode !== "map") {
+    if (b.group) return views.enter(b.id);
+    selected = b.id;
+    views.mark();
+    await itemPanel(b.key);
+    return remember();
+  }
+  stop();
+  if (!bubbles.has(b.id) && !open.includes(b.id)) {
+    reveal = [b.id];
+    await load();
+  }
+  const id = bubbles.has(b.id) || open.includes(b.id) ? b.id : bubbleOf(b.key);
+  if (!id) throw new Error("This is no longer in the graph. Choose Refresh.");
+  selected = id;
+  say("");
+  mark();
+  map.lookAt(id);
+  if (b.key) await itemPanel(b.key); else groupPanel(id);
+  remember();
+}
 
 /* The panel */
 
@@ -510,7 +536,11 @@ $("query").addEventListener("keydown", async (e) => {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { $("results").hidden = true; $("look").open = false; }
-  if (e.ctrlKey || e.altKey || e.metaKey || !$("welcome").hidden || e.target.closest("input, textarea, select")) return;
+  if (e.altKey || e.metaKey || !$("welcome").hidden || e.target.closest("input, textarea, select")) return;
+  if (e.ctrlKey) {
+    if (e.key.toLowerCase() === "b") { $("explorer").click(); e.preventDefault(); }
+    return;
+  }
   const view = $("views").children[Number(e.key) - 1];
   if (view) view.click();
   else if (e.key === "/") { $("query").focus(); e.preventDefault(); }
@@ -558,6 +588,32 @@ $("side").addEventListener("click", () => { choices.save("panel", choices.panel 
   });
 }
 sidePanel();
+// The folder tree: the same, on the left.
+function sidebar() { $("explorer").ariaPressed = String(choices.tree !== "hide"); }
+$("explorer").addEventListener("click", () => { choices.save("tree", choices.tree === "hide" ? "show" : "hide"); sidebar(); });
+{
+  const divide = $("divide");
+  const set = (width) => {
+    const px = Math.round(Math.max(180, Math.min(innerWidth * 0.4, width))) + "px";
+    document.documentElement.style.setProperty("--left", px);
+    return px;
+  };
+  divide.addEventListener("pointerdown", (e) => {
+    divide.setPointerCapture(e.pointerId);
+    const start = e.clientX, width = $("sidebar").offsetWidth;
+    let last = "";
+    const move = (m) => { last = set(width + m.clientX - start); };
+    divide.addEventListener("pointermove", move);
+    divide.addEventListener("pointerup", () => { divide.removeEventListener("pointermove", move); if (last) choices.save("left", last); }, { once: true });
+  });
+  divide.addEventListener("dblclick", () => { choices.save("left", ""); document.documentElement.style.removeProperty("--left"); });
+  divide.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 30, ArrowLeft: -30 }[e.key];
+    if (step) { choices.save("left", set($("sidebar").offsetWidth + step)); e.preventDefault(); }
+  });
+}
+sidebar();
+$("tree").addEventListener("keydown", (e) => tree.key(e));
 $("closer").addEventListener("click", () => map.zoom(1.4));
 $("further").addEventListener("click", () => map.zoom(1 / 1.4));
 $("fit").addEventListener("click", () => map.fit());
@@ -685,6 +741,7 @@ const restart = guard(async () => {
   open = null; reveal = []; selected = ""; detail = "folders";
   views.group = "folder:";
   await load({ fresh: true });
+  await tree.reset();
   map.fit(null, true);
   overview();
   await setMode(mode);
