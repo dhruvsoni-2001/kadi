@@ -269,7 +269,7 @@ func TestServer(t *testing.T) {
 
 	status, text := send("GET", "", "", "")
 	want("the page needs no token", status, 200, text, "<title>kadi</title>")
-	for _, path := range []string{"app.js", "layout.js", "map.js", "views.js", "theme.js", "style.css"} {
+	for _, path := range []string{"app.js", "layout.js", "map.js", "views.js", "theme.js", "tree.js", "style.css"} {
 		status, _ = send("GET", path, "", "")
 		want(path, status, 200, "")
 	}

@@ -105,11 +105,13 @@ There are five views. Keys 1 to 5 switch between them.
 | Size | Where is most of the code or text, and what is used most? |
 | List | Everything in a table, sorted by name, lines, use or links |
 
+**The sidebar** on the left shows the folders as a tree. The arrow opens a folder or file; the name also shows it on the map and in the details panel, and what you choose on the map is marked in the tree. The arrow keys move through it. The **Explorer** button or Ctrl+B hides it, and dragging its edge changes its width.
+
 **On the map**
-- **Folders, Files, Everything** choose how much is open. Everything shows every function and document section at once.
+- **Folders, Files, Everything**, at the top of the sidebar, choose how much is open. Everything shows every function and document section at once.
 - **Open:** choose a square with a number. An open folder or file is a circle around what is in it. Choose its name at the top of the panel to close it.
 - **Come closer:** scroll to zoom, and drag to move. More names and facts appear as there is room. F shows everything again.
-- **Shapes:** green circles are functions, purple diamonds are types, and orange circles are document sections. Lines have the colour of what they say: calls, imports or mentions. Choose one in the row at the top to hide it.
+- **Shapes:** green circles are functions, purple diamonds are types, and orange circles are document sections. Lines have the colour of what they say: calls, imports or mentions. Choose one under Show in the sidebar to hide it.
 
 **For any function or document**
 - Choose it to see its comment, its code or text, and its links.

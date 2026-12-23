@@ -27,7 +27,8 @@ html[data-text="18"] { font-size: 18px; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {
-  margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) var(--side, clamp(320px, 27vw, 480px));
+  margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / var(--leftw) minmax(0, 1fr) var(--rightw);
+  --leftw: var(--left, clamp(200px, 16vw, 280px)); --rightw: var(--side, clamp(320px, 27vw, 480px));
   background: var(--space); color: var(--text); font: 1rem/1.5 system-ui, "Segoe UI", sans-serif;
 }
 header {
@@ -64,7 +65,7 @@ button:disabled { opacity: .55; cursor: default; }
 #look label { display: grid; gap: 3px; font-weight: 600; }
 #look select { font-weight: 400; }
 #look p { margin: 0; }
-main { grid-row: 2; grid-column: 1; position: relative; min-width: 0; overflow: hidden; }
+main { grid-row: 2; grid-column: 2; position: relative; min-width: 0; overflow: hidden; }
 #picture { position: absolute; inset: 0; }
 #picture canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #picture canvas:focus-visible { outline-offset: -3px; }
@@ -74,9 +75,24 @@ main { grid-row: 2; grid-column: 1; position: relative; min-width: 0; overflow: 
 }
 #message:empty { display: none; }
 #message { cursor: pointer; }
-#tools { position: absolute; left: 10px; top: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
-#tools button { pointer-events: auto; }
+#sidebar { grid-row: 2; grid-column: 1; min-width: 0; overflow: auto; padding: 8px 8px 30px; background: var(--panel); border-right: 1px solid var(--line); }
+#sidebar h2 { margin: 10px 4px 6px; font-size: .9rem; color: var(--quiet); font-weight: 600; }
+#sidebar h2:first-child { margin-top: 2px; }
+#tools { display: grid; gap: 8px; }
+#detail button { flex: 1 1 auto; padding: 3px 6px; font-size: .9rem; }
 #legend { display: flex; flex-wrap: wrap; gap: 4px; }
+#tree button {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px 4px; text-align: left; background: none; border-color: transparent;
+}
+#tree button:hover, #tree button.now { background: var(--raised); }
+#tree button.now { border-color: var(--strong); }
+#tree button span:last-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#tree .twist { flex: none; width: 14px; text-align: center; color: var(--quiet); }
+#tree p { margin: 4px 8px; font-size: .9rem; }
+#divide { grid-row: 2; grid-column: 1; justify-self: end; z-index: 2; width: 7px; margin-right: -3px; cursor: ew-resize; touch-action: none; }
+#divide:hover, #divide:focus-visible { background: var(--strong); opacity: .5; }
+.notree body { --leftw: 0px; }
+.notree #sidebar, .notree #divide { display: none; }
 #legend button { display: flex; align-items: center; gap: 6px; padding: 3px 9px; background: var(--panel); font-size: .9rem; }
 #legend button[aria-pressed="false"] { color: var(--quiet); text-decoration: line-through; border-style: dashed; }
 #legend hr { width: 18px; margin: 0; border: 0; border-top: 3px solid var(--folder); }
@@ -93,7 +109,7 @@ i.code { background: var(--code); }
 i.type { width: 10px; height: 10px; border-radius: 0; transform: rotate(45deg); background: var(--type); }
 i.section { background: var(--section); }
 i.more { background: var(--more); }
-#panel { grid-row: 2; grid-column: 2; overflow: auto; padding: 14px 16px 30px; background: var(--panel); border-left: 1px solid var(--line); }
+#panel { grid-row: 2; grid-column: 3; overflow: auto; padding: 14px 16px 30px; background: var(--panel); border-left: 1px solid var(--line); }
 #panel h2 { margin: 2px 0 4px; font-size: 1.2rem; overflow-wrap: anywhere; }
 #panel h3, #board h3 { margin: 18px 0 4px; font-size: .95rem; color: var(--quiet); font-weight: 600; }
 #panel p { margin: 6px 0; overflow-wrap: anywhere; white-space: pre-line; }
@@ -200,9 +216,9 @@ body.app { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
 #welcome p { margin: 6px 0; }
 button.main { background: var(--accent); color: var(--onaccent); border-color: var(--accent); padding: 8px 18px; }
 #side[aria-pressed="true"] { border-color: var(--text); }
-#edge { grid-row: 2; grid-column: 2; justify-self: start; z-index: 2; width: 7px; margin-left: -3px; cursor: ew-resize; touch-action: none; }
+#edge { grid-row: 2; grid-column: 3; justify-self: start; z-index: 2; width: 7px; margin-left: -3px; cursor: ew-resize; touch-action: none; }
 #edge:hover, #edge:focus-visible { background: var(--strong); opacity: .5; }
-.nopanel body { grid-template-columns: minmax(0, 1fr) 0; }
+.nopanel body { --rightw: 0px; }
 .nopanel #panel, .nopanel #edge { display: none; }
 .card .open { justify-self: start; margin-top: 4px; padding: 1px 8px; font-size: .85rem; color: var(--text); border: 1px solid var(--line); border-radius: 5px; background: var(--raised); }
 .card .open:hover { border-color: var(--text); }
@@ -218,7 +234,10 @@ button.main { background: var(--accent); color: var(--onaccent); border-color: v
 #decide .actions { justify-content: flex-end; margin: 0; }
 @media (max-width: 800px) {
   body { grid-template: auto minmax(0, 1fr) 38vh / minmax(0, 1fr); }
+  main { grid-column: 1; }
   #panel { grid-row: 3; grid-column: 1; border-left: 0; border-top: 1px solid var(--line); }
+  #sidebar { grid-column: 1; justify-self: start; z-index: 3; width: min(80vw, 300px); box-shadow: 0 10px 30px #0006; }
+  #divide { display: none; }
   body.app { grid-template-rows: auto minmax(0, 1fr) 30vh auto; }
   #welcome { grid-row: 2 / 4; }
   #edge { display: none; }
@@ -231,8 +250,6 @@ button.main { background: var(--accent); color: var(--onaccent); border-color: v
   header { padding: 6px 8px; }
   #views { order: 3; width: 100%; overflow-x: auto; }
   #find { order: 2; flex-basis: 100%; max-width: none; margin: 0; }
-  #tools { left: 6px; right: 6px; top: 6px; }
-  #legend button { padding: 2px 7px; font-size: .82rem; }
   #panel { padding: 10px 12px 24px; }
   .card, .step .card { width: auto; min-width: 0; max-width: 100%; }
   #player { bottom: 50px; }
